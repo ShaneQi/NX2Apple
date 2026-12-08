@@ -8,22 +8,25 @@ The Mac's in-game menu can mute the game (dm_audio_set_muted), the iPhone and
 iPad had no way to. DM_AUDIO_MUTE becomes a player setting on iOS: a settings
 row, and a live row of the in-game menu through dm_setting_live.
 
-DM_AUDIO_MUTE now sets the global mute once, at the first AudioOut open,
-instead of a per-output flag, so a game started muted can be unmuted from the
-menu (the per-output flag stayed on). The Mac menu's toggle gains the same.
+DM_AUDIO_MUTE=1 now sets the global mute at each AudioOut open instead of a
+per-output flag, and never clears it, so a game started muted can be unmuted
+from the menu (the per-output flag stayed on). Reading it at each open, not
+once per process, keeps the next game the shell starts in the same process
+muted after dm_audio_stop_all cleared the mute. The Mac menu's toggle gains
+the same.
 
-Upstream-Status: pending
+Upstream-Status: forwarded seedds/nxnative#3873
 Reason: Mute game audio on iPhone and iPad, a live in-game menu row (the Mac menu has one)
 Issue: none
-
 ---
- dm/games/settings.tsv                    | 1 +
- dm/host/hle_audio.c                      | 7 ++++---
- dm/ios/Sources/GameMenu.swift            | 1 +
- dm/ios/Sources/front_ios.m               | 8 ++++++++
- dm/ios/tests/duo/Tests/DuoHarnessTests.m | 2 +-
- dm/tools/tests/test_launcher_settings.py | 2 +-
- 6 files changed, 16 insertions(+), 5 deletions(-)
+ dm/games/settings.tsv                    |  1 +
+ dm/host/hle_audio.c                      |  8 ++++---
+ dm/host/tests/t_audio_spsc.c             | 27 +++++++++++++++++++++++-
+ dm/ios/Sources/GameMenu.swift            |  1 +
+ dm/ios/Sources/front_ios.m               |  8 +++++++
+ dm/ios/tests/duo/Tests/DuoHarnessTests.m |  2 +-
+ dm/tools/tests/test_launcher_settings.py |  2 +-
+ 7 files changed, 43 insertions(+), 6 deletions(-)
 
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
 index d13079f..53a671f 100644
@@ -38,7 +41,7 @@ index d13079f..53a671f 100644
  DM_TOUCH_SIZE	choice	small=Small,medium=Medium,large=Large	medium	platform:ios	Controls	Size	The size of the on-screen controls. Controls move toward medium when a size does not fit the screen.
  DM_TOUCH_STICK	choice	corner=Corner,higher=Higher,inward=Inward	corner	platform:ios	Controls	Left stick	Where the left stick of the on-screen controls sits.
 diff --git a/dm/host/hle_audio.c b/dm/host/hle_audio.c
-index 01f5156..b4d8465 100644
+index 01f5156..1b38230 100644
 --- a/dm/host/hle_audio.c
 +++ b/dm/host/hle_audio.c
 @@ -51,7 +51,7 @@ typedef struct {
@@ -59,16 +62,56 @@ index 01f5156..b4d8465 100644
                  memset(bl->mBuffers[0].mData, 0, bl->mBuffers[0].mDataByteSize);
          }
      }
-@@ -909,7 +909,8 @@ static Result au_open_impl(void *g, void *ev, const char *name, const uint8_t *p
+@@ -909,7 +909,9 @@ static Result au_open_impl(void *g, void *ev, const char *name, const uint8_t *p
      }
      aout *a = calloc(1, sizeof *a);
      if (!a) return RES_FAIL;
 -    const char *mute = getenv("DM_AUDIO_MUTE"); a->mute = mute && atoi(mute);
-+    static _Atomic int mute_env_read;   // DM_AUDIO_MUTE sets the global mute once, at the first open, so a front end's live toggle (dm_audio_set_muted) can undo it
-+    if (!atomic_exchange(&mute_env_read, 1)) { const char *mute = getenv("DM_AUDIO_MUTE"); if (mute && atoi(mute)) dm_audio_set_muted(1); }
++    // DM_AUDIO_MUTE=1 sets the global mute at each open and never clears it, so a front end's live toggle (dm_audio_set_muted, which also rewrites the
++    // variable on iOS) can undo it, and the next game the iOS shell starts in the same process (dm_audio_stop_all cleared the mute) is muted again
++    { const char *mute = getenv("DM_AUDIO_MUTE"); if (mute && atoi(mute)) dm_audio_set_muted(1); }
      pthread_mutex_init(&a->m, NULL); a->event = ev; a->ch = ch; a->dev_ch = ch;
      a->sink_pcm = source == AU_DEVICE_SINK;
      a->allow_early_release = source == AU_GUEST_AUDIO_OUT;
+diff --git a/dm/host/tests/t_audio_spsc.c b/dm/host/tests/t_audio_spsc.c
+index 6d2d5f1..6a8a880 100644
+--- a/dm/host/tests/t_audio_spsc.c
++++ b/dm/host/tests/t_audio_spsc.c
+@@ -291,8 +291,33 @@ static int mute_render_and_teardown(void) {
+     return failed;
+ }
+ 
++// DM_AUDIO_MUTE=1 mutes at every open, also after dm_audio_stop_all cleared the mute (the iOS shell's next game in the same process),
++// and =0 or unset never unmutes what a front end muted live
++static int mute_env_after_stop_all(void) {
++    char out[64], ev[64]; uint8_t prm[16];
++    h_au_InitParam(prm);
++    setenv("DM_AUDIO_MUTE", "1", 1);
++    if (h_au_Open(out, ev, NULL, prm)) return 1;
++    int failed = !dm_audio_muted();
++    h_au_Close(out);
++    dm_audio_stop_all();
++    failed |= dm_audio_muted() != 0;
++    if (h_au_Open(out, ev, NULL, prm)) return 1;
++    failed |= !dm_audio_muted();
++    h_au_Close(out);
++    setenv("DM_AUDIO_MUTE", "0", 1);
++    if (h_au_Open(out, ev, NULL, prm)) return 1;
++    failed |= !dm_audio_muted();
++    h_au_Close(out);
++    dm_audio_set_muted(0);
++    unsetenv("DM_AUDIO_MUTE");
++    atomic_store(&g_sig, 0);
++    printf("DM_AUDIO_MUTE=1 mutes each open, also after stop_all, and =0 leaves a live mute alone: %s\n", failed ? "FAIL" : "PASS");
++    return failed;
++}
++
+ int main(void) {
+-    if (stop_pending() || flush_pending() || mute_render_and_teardown()) return 1;
++    if (stop_pending() || flush_pending() || mute_render_and_teardown() || mute_env_after_stop_all()) return 1;
+     if (pcmout_teardown_while_waiting()) return 1;
+     char out[64], ev[64]; uint8_t prm[16];
+     test_ctx t = {0};
 diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
 index 10274c8..cba5486 100644
 --- a/dm/ios/Sources/GameMenu.swift
@@ -104,7 +147,7 @@ diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/D
 index 1882d9b..631f2fc 100644
 --- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-@@ -1090,7 +1090,7 @@ - (void)testInGameMenuSettingsTakeEffectAtOnce {
+@@ -1090,7 +1090,7 @@ static Class DuoHarnessInstallReservedRegionProbe(UIView *view) API_AVAILABLE(io
      XCTAssertNotNil(root);
      [root.view layoutIfNeeded];
      XCTAssertTrue(dm_setting_live("DM_OPMODE", NULL) && dm_setting_live("DM_RUMBLE", NULL)
