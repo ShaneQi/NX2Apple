@@ -1,0 +1,128 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Shane Qi <qizengtai@gmail.com>
+Date: Tue, 8 Dec 2026 14:31:00 -0600
+Subject: [PATCH] ios: offer Mute game audio in the settings and the in-game
+ menu
+
+The Mac's in-game menu can mute the game (dm_audio_set_muted), the iPhone and
+iPad had no way to. DM_AUDIO_MUTE becomes a player setting on iOS: a settings
+row, and a live row of the in-game menu through dm_setting_live.
+
+DM_AUDIO_MUTE now sets the global mute once, at the first AudioOut open,
+instead of a per-output flag, so a game started muted can be unmuted from the
+menu (the per-output flag stayed on). The Mac menu's toggle gains the same.
+
+Upstream-Status: pending
+Reason: Mute game audio on iPhone and iPad, a live in-game menu row (the Mac menu has one)
+Issue: none
+
+---
+ dm/games/settings.tsv                    | 1 +
+ dm/host/hle_audio.c                      | 7 ++++---
+ dm/ios/Sources/GameMenu.swift            | 1 +
+ dm/ios/Sources/front_ios.m               | 8 ++++++++
+ dm/ios/tests/duo/Tests/DuoHarnessTests.m | 2 +-
+ dm/tools/tests/test_launcher_settings.py | 2 +-
+ 6 files changed, 16 insertions(+), 5 deletions(-)
+
+diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
+index d13079f..53a671f 100644
+--- a/dm/games/settings.tsv
++++ b/dm/games/settings.tsv
+@@ -40,6 +40,7 @@ DM_VIEWPORT_Y	range	-1.00:1.00:0.25	0	platform:ios	Game	Vertical position	Negati
+ DM_ROTATION	choice	auto=Automatic,landscape=Landscape,portrait=Portrait	auto	platform:ios	Game	Rotation
+ DM_SHOW_FPS	toggle	-	build:DM_SHOW_FPS	platform:ios	Game	Frame-rate counter
+ DM_AUDIO_MIX	toggle	-	0	platform:ios	Game	Mix with other audio	Plays game audio alongside other apps instead of stopping them.
++DM_AUDIO_MUTE	toggle	-	0	platform:ios	Game	Mute game audio	Silences the game's sound. The in-game menu turns it on and off while you play.
+ DM_TOUCH_HAPTICS	toggle	-	1	platform:ios	Controls	Touch feedback
+ DM_TOUCH_SIZE	choice	small=Small,medium=Medium,large=Large	medium	platform:ios	Controls	Size	The size of the on-screen controls. Controls move toward medium when a size does not fit the screen.
+ DM_TOUCH_STICK	choice	corner=Corner,higher=Higher,inward=Inward	corner	platform:ios	Controls	Left stick	Where the left stick of the on-screen controls sits.
+diff --git a/dm/host/hle_audio.c b/dm/host/hle_audio.c
+index 01f5156..b4d8465 100644
+--- a/dm/host/hle_audio.c
++++ b/dm/host/hle_audio.c
+@@ -51,7 +51,7 @@ typedef struct {
+     uint8_t staged[STAGED_FRAMES * sizeof(int16_t) * 8]; // Up to 10 ms of PCM for at most eight channels
+     size_t staged_pos, staged_size;    // Owned by the active consumer, like pos
+     AudioUnit au;
+-    int start_phase, reset_pending, mute;   // a reset during start/stop replaces the unit after the HAL call returns
++    int start_phase, reset_pending;   // a reset during start/stop replaces the unit after the HAL call returns
+     int unit_lost;                          // a new unit (media services reset, route change) could not be made: the next route change tries again
+     int closed;                             // Close returned while a start or stop was in flight: that worker frees the output
+     _Atomic int hold_device;               // callbacks output silence while the silent sink owns the queue or the unit is stopping
+@@ -403,7 +403,7 @@ static OSStatus au_render(void *ctx, AudioUnitRenderActionFlags *f, const AudioT
+                 au_promote_pending(a);
+             }
+             atomic_store_explicit(&a->device_pulling, 0, memory_order_release);
+-            if (a->mute || atomic_load_explicit(&g_audio_muted, memory_order_relaxed))
++            if (atomic_load_explicit(&g_audio_muted, memory_order_relaxed))
+                 memset(bl->mBuffers[0].mData, 0, bl->mBuffers[0].mDataByteSize);
+         }
+     }
+@@ -909,7 +909,8 @@ static Result au_open_impl(void *g, void *ev, const char *name, const uint8_t *p
+     }
+     aout *a = calloc(1, sizeof *a);
+     if (!a) return RES_FAIL;
+-    const char *mute = getenv("DM_AUDIO_MUTE"); a->mute = mute && atoi(mute);
++    static _Atomic int mute_env_read;   // DM_AUDIO_MUTE sets the global mute once, at the first open, so a front end's live toggle (dm_audio_set_muted) can undo it
++    if (!atomic_exchange(&mute_env_read, 1)) { const char *mute = getenv("DM_AUDIO_MUTE"); if (mute && atoi(mute)) dm_audio_set_muted(1); }
+     pthread_mutex_init(&a->m, NULL); a->event = ev; a->ch = ch; a->dev_ch = ch;
+     a->sink_pcm = source == AU_DEVICE_SINK;
+     a->allow_early_release = source == AU_GUEST_AUDIO_OUT;
+diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
+index 10274c8..cba5486 100644
+--- a/dm/ios/Sources/GameMenu.swift
++++ b/dm/ios/Sources/GameMenu.swift
+@@ -46,6 +46,7 @@ private let shellMenuAllowlist: Set<String> = [
+     "DM_ROTATION",
+     "DM_SHOW_FPS",
+     "DM_AUDIO_MIX",
++    "DM_AUDIO_MUTE",
+     "DM_METAL_HUD",
+ ]
+ 
+diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
+index 94a6720..20e1a27 100644
+--- a/dm/ios/Sources/front_ios.m
++++ b/dm/ios/Sources/front_ios.m
+@@ -471,6 +471,14 @@ bool dm_setting_live(const char *env, const char *value) {
+         }
+         return true;
+     }
++    if (!strcmp(env, "DM_AUDIO_MUTE")) {
++        if (value) {
++            int on = atoi(value) != 0;
++            setenv("DM_AUDIO_MUTE", on ? "1" : "0", 1); dm_audio_set_muted(on);
++            LOG("front end: game audio %s (in-game menu)", on ? "muted" : "unmuted");
++        }
++        return true;
++    }
+     if (!strcmp(env, "DM_METAL_HUD")) {
+         if (!hud_live_available()) return false;
+         if (value) {
+diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
+index 1882d9b..631f2fc 100644
+--- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
++++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
+@@ -1090,7 +1090,7 @@ - (void)testInGameMenuSettingsTakeEffectAtOnce {
+     XCTAssertNotNil(root);
+     [root.view layoutIfNeeded];
+     XCTAssertTrue(dm_setting_live("DM_OPMODE", NULL) && dm_setting_live("DM_RUMBLE", NULL)
+-                  && dm_setting_live("DM_SHOW_FPS", NULL) && dm_setting_live("DM_TOUCH_HAPTICS", NULL) && dm_setting_live("DM_AUDIO_MIX", NULL)
++                  && dm_setting_live("DM_SHOW_FPS", NULL) && dm_setting_live("DM_TOUCH_HAPTICS", NULL) && dm_setting_live("DM_AUDIO_MIX", NULL) && dm_setting_live("DM_AUDIO_MUTE", NULL)
+                   && dm_setting_live("DM_VIEWPORT_CUSTOM", NULL) && dm_setting_live("DM_VIEWPORT_SCALE", NULL)
+                   && dm_setting_live("DM_VIEWPORT_X", NULL) && dm_setting_live("DM_VIEWPORT_Y", NULL));
+     XCTAssertFalse(dm_setting_live("DM_MENU_BUTTON", NULL), @"The gear opens the menu, so the menu cannot offer to hide it");
+diff --git a/dm/tools/tests/test_launcher_settings.py b/dm/tools/tests/test_launcher_settings.py
+index aec3616..5100185 100644
+--- a/dm/tools/tests/test_launcher_settings.py
++++ b/dm/tools/tests/test_launcher_settings.py
+@@ -241,7 +241,7 @@ class LauncherSettingsTests(unittest.TestCase):
+     def test_iphone_switches_only_on_the_iphone(self):   # the frame-rate counter, touch feedback and menu button are the iOS front end's (front_ios.m, DmGamepad.m)
+         ios, mac = build(BOTW, 'nvn'), build(BOTW, 'nvn', 'mac')
+         self.assertEqual(build(BOTW, 'nvn', 'ios').keys(), ios.keys())   # ios when unset
+-        self.assertEqual(set(ios) - set(mac), {'DM_SHOW_FPS', 'DM_TOUCH_HAPTICS', 'DM_TOUCH_SIZE', 'DM_TOUCH_STICK', 'DM_AUDIO_MIX', 'DM_MENU_BUTTON', 'DM_ROTATION', 'DM_VIEWPORT_CUSTOM', 'DM_VIEWPORT_SCALE', 'DM_VIEWPORT_X', 'DM_VIEWPORT_Y'})
++        self.assertEqual(set(ios) - set(mac), {'DM_SHOW_FPS', 'DM_TOUCH_HAPTICS', 'DM_TOUCH_SIZE', 'DM_TOUCH_STICK', 'DM_AUDIO_MIX', 'DM_AUDIO_MUTE', 'DM_MENU_BUTTON', 'DM_ROTATION', 'DM_VIEWPORT_CUSTOM', 'DM_VIEWPORT_SCALE', 'DM_VIEWPORT_X', 'DM_VIEWPORT_Y'})
+         menu = ios['DM_MENU_BUTTON']
+         self.assertEqual((menu['section'], menu['kind'], menu['default']), ('Controls', 'choice', 'dim'))
+         self.assertEqual(menu['options'], [['dim', 'Dimmed'], ['fade', 'Auto-hide'], ['off', 'Off']])

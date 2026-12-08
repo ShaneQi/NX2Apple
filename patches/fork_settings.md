@@ -14,6 +14,10 @@ Supported profiles include Breath of the Wild, Animal Crossing: New Horizons, an
 
 iPhone and iPad only (available on the start screen and in the in-game menu, not in the Mac settings window). Off by default: the game pauses audio from other apps such as music or podcasts. Turn it on to keep other apps playing alongside the game. Either way, game audio still plays when the silent switch is on.
 
+### Mute game audio
+
+iPhone and iPad only (on the start screen and in the in-game menu, the Mac has its own **Mute Game Audio** in the in-game menu). Off by default. Turn it on to silence the game. The in-game menu turns it on and off while the game runs, and the choice is saved for that game.
+
 ### Touch controls size and left stick
 
 **Size** (small, medium or large) sets the size of the on-screen controls, and **Left stick** (corner, higher or inward) sets where the left stick sits. They are the same two choices as in the shell's settings, for a game's own app. A size that does not fit the screen moves toward medium, and the player's arrangement of single controls in the shell (`DM_TOUCH_LAYOUT`) is not edited here. The controller layout (2D, 3D, Tap) stays in the in-game menu.
@@ -35,7 +39,7 @@ On an iPhone or iPad whose GPU does not read block-compressed (BC) textures itse
 
 ### In-game menu and TV play
 
-On iPhone and iPad, with a TV connected and a physical controller paired, both the touch controls and the settings gear hide. Disconnect the controller to use touch again, or disconnect the TV to bring the picture and gear back to the device in its earlier mode. The in-game menu also includes **Mix with other audio** on iPhone and iPad.
+On iPhone and iPad, with a TV connected and a physical controller paired, both the touch controls and the settings gear hide. Disconnect the controller to use touch again, or disconnect the TV to bring the picture and gear back to the device in its earlier mode. The in-game menu also includes **Mix with other audio** and **Mute game audio** on iPhone and iPad.
 
 ### Fork settings in a file
 

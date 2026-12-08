@@ -23873,6 +23873,70 @@
         }
       }
     },
+    "Mute game audio": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spielton stummschalten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mute game audio"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silenciar audio del juego"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couper le son du jeu"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disattiva audio del gioco"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ゲーム音声をミュート"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "게임 오디오 음소거"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silenciar áudio do jogo"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stäng av spelljud"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "游戏静音"
+          }
+        }
+      }
+    },
     "Name": {
       "localizations": {
         "de": {
@@ -35773,6 +35837,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "签名团队"
+          }
+        }
+      }
+    },
+    "Silences the game's sound. The in-game menu turns it on and off while you play.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schaltet den Ton des Spiels stumm. Im Menü im Spiel lässt er sich beim Spielen ein- und ausschalten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silences the game's sound. The in-game menu turns it on and off while you play."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silencia el sonido del juego. El menú del juego lo activa y desactiva mientras juegas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coupe le son du jeu. Le menu en jeu l’active et le désactive pendant la partie."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disattiva il suono del gioco. Il menu di gioco lo attiva e disattiva mentre giochi."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ゲームの音を消します。プレイ中もゲーム内メニューでオン・オフできます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "게임 소리를 끕니다. 플레이 중에도 게임 내 메뉴에서 켜고 끌 수 있습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silencia o som do jogo. O menu do jogo liga e desliga isso enquanto você joga."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stänger av spelets ljud. Menyn i spelet slår på och av det medan du spelar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭游戏声音。游戏中可在游戏内菜单里随时开关。"
           }
         }
       }

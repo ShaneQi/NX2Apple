@@ -19,6 +19,7 @@ import ShellUI
         {"env":"DM_PICTURE_FIT","kind":"choice","section":"Graphics","label":"Picture","note":"","default":"fit","options":[["fit","Fit"],["fill","Fill"]]},
         {"env":"DM_ROTATION","kind":"choice","section":"Game","label":"Rotation","note":"","default":"auto","options":[["auto","Automatic"],["landscape","Landscape"],["portrait","Portrait"]]},
         {"env":"DM_AUDIO_MIX","kind":"toggle","section":"Audio","label":"Mix with other audio","note":"","default":"0","on":"1","off":"0"},
+        {"env":"DM_AUDIO_MUTE","kind":"toggle","section":"Game","label":"Mute game audio","note":"Silences the game's sound. The in-game menu turns it on and off while you play.","default":"0","on":"1","off":"0"},
         {"env":"DM_VIEWPORT_CUSTOM","kind":"toggle","section":"Game","label":"Custom viewport","note":"","default":"0","on":"1","off":"0"},
         {"env":"DM_VIEWPORT_SCALE","kind":"range","section":"Game","label":"Picture size","note":"","default":"1.00","min":0.6,"max":1.0,"step":0.05,"needs":"DM_VIEWPORT_CUSTOM=1"},
         {"env":"DM_VIEWPORT_X","kind":"range","section":"Game","label":"Horizontal position","note":"","default":"0","min":-1.0,"max":1.0,"step":0.25,"needs":"DM_VIEWPORT_CUSTOM=1"},
@@ -36,7 +37,7 @@ import ShellUI
         #expect(payload.items.map(\.env) == [
             "DM_OPMODE",
             "DM_VIEWPORT_CUSTOM", "DM_VIEWPORT_SCALE", "DM_VIEWPORT_X", "DM_VIEWPORT_Y",
-            "DM_ROTATION", "DM_SHOW_FPS", "DM_AUDIO_MIX", "DM_METAL_HUD",
+            "DM_ROTATION", "DM_SHOW_FPS", "DM_AUDIO_MIX", "DM_AUDIO_MUTE", "DM_METAL_HUD",
         ])
         let scale = try #require(payload.items.first { $0.env == "DM_VIEWPORT_SCALE" })
         #expect(scale.min == 0.6 && scale.max == 1.0 && scale.step == 0.05)
@@ -104,10 +105,10 @@ import ShellUI
 
     @Test func localizesMenuUsingBundle() throws {
         let profile = try LauncherProfile.parse(Data(Self.mixedProfileJSON.utf8))
-        let expected: [(lang: String, consoleMode: String, docked: String, fps: String)] = [
-            ("zh-Hans", "主机模式", "底座模式", "帧率显示"),
-            ("ja", "本体モード", "TV モード", "フレームレート表示"),
-            ("de", "Konsolenmodus", "Angedockt", "Bildraten-Anzeige"),
+        let expected: [(lang: String, consoleMode: String, docked: String, fps: String, mute: String)] = [
+            ("zh-Hans", "主机模式", "底座模式", "帧率显示", "游戏静音"),
+            ("ja", "本体モード", "TV モード", "フレームレート表示", "ゲーム音声をミュート"),
+            ("de", "Konsolenmodus", "Angedockt", "Bildraten-Anzeige", "Spielton stummschalten"),
         ]
 
         for entry in expected {
@@ -129,6 +130,10 @@ import ShellUI
 
             let audioMix = try #require(payload.items.first { $0.env == "DM_AUDIO_MIX" })
             #expect(audioMix.label != "Mix with other audio")
+
+            let mute = try #require(payload.items.first { $0.env == "DM_AUDIO_MUTE" })
+            #expect(mute.label == entry.mute)
+            #expect(mute.kind == "toggle" && mute.effectiveDefault == "0")
 
             let hud = try #require(payload.items.first { $0.env == "DM_METAL_HUD" })
             #expect(hud.label != "Performance overlay")

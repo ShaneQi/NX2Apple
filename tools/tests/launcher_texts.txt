@@ -93,6 +93,7 @@ MetalFX
 Microphone
 Microphone gain
 Mix with other audio
+Mute game audio
 Negative moves left; positive moves right.
 Negative moves up; positive moves down.
 No limit
@@ -127,6 +128,7 @@ Shared
 Shared: All keyboards and the first controller play as one player. Separate: All keyboards share one separate player, joining on their first mapped key press. Per keyboard: Each physical keyboard joins as its own player on its first mapped key press. Combine with Press a button to join to choose player order across keyboards and controllers. Per keyboard requires macOS Input Monitoring (applied after restarting the app; uses Separate until granted).
 Sharper ground and walls seen at an angle. 16x costs little on a Mac.
 Shows 60 frames a second while the game draws 30 by synthesizing a frame between each two presents. Less work and heat than 60 fps, with more input delay than real 60; fast motion can smear.
+Silences the game's sound. The in-game menu turns it on and off while you play.
 Simplified Chinese
 Size
 Sizes and moves the landscape picture while keeping its shape and the touch controls in place.
