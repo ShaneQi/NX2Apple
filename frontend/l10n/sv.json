@@ -2314,6 +2314,8 @@
   "launch.set.DM_SW2": "Switch 2-kontroller",
   "launch.set.DM_SW2.note": "Spelar med Joy-Con 2 och Pro Controller 2 över Bluetooth: håll Sync nedtryckt på en under spelet för att para ihop den (på iPhone och iPad efter varje start). Systemet frågar en gång om åtkomst till Bluetooth.",
   "launch.set.DM_TOUCH_HAPTICS": "Beröringsåterkoppling",
+  "launch.set.DM_TOUCH_HAPTICS_STRENGTH": "Styrka för beröringsåterkoppling",
+  "launch.set.DM_TOUCH_HAPTICS_STRENGTH.note": "Hur stark knackningen är när en knapp på skärmen trycks.",
   "launch.set.DM_TOUCH_SIZE": "Storlek",
   "launch.set.DM_TOUCH_SIZE.note": "Storleken på kontrollerna på skärmen. De flyttas mot medelstorlek när en storlek inte får plats på skärmen.",
   "launch.set.DM_TOUCH_STICK": "Vänster spak",

@@ -2313,6 +2313,8 @@
   "launch.set.DM_SW2": "Switch 2 コントローラー",
   "launch.set.DM_SW2.note": "Joy-Con 2 と Pro Controller 2 を Bluetooth で使えます。ゲーム中にコントローラーの Sync ボタンを長押しするとペアリングされます（iPhone と iPad では毎回起動後に操作が必要です）。システムは Bluetooth へのアクセスを一度だけ確認します。",
   "launch.set.DM_TOUCH_HAPTICS": "タッチのフィードバック",
+  "launch.set.DM_TOUCH_HAPTICS_STRENGTH": "タッチのフィードバックの強さ",
+  "launch.set.DM_TOUCH_HAPTICS_STRENGTH.note": "画面上のボタンを押したときの振動の強さです。",
   "launch.set.DM_TOUCH_SIZE": "サイズ",
   "launch.set.DM_TOUCH_SIZE.note": "画面上のコントロールの大きさです。画面に収まらない大きさは、中くらいに近づきます。",
   "launch.set.DM_TOUCH_STICK": "左スティック",

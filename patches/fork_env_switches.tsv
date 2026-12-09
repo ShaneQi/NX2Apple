@@ -48,6 +48,7 @@ DM_SHELL_MENU	switch	JSON descriptor of localized live settings and UserDefaults
 DM_STEAM_DEADZONE	switch	`=0..0.9` (exclusive upper bound) sets the radial deadzone for both raw Steam Controller sticks; default 0.10, `0` disables it; invalid values use the default
 DM_STEAM_HID	switch	`=0` disables the Mac direct Steam Controller HID adapter and leaves input to Apple GameController; enabled otherwise
 DM_TEST_NO_BC	test	`=1` forces the no-hardware-BC texture path (GPU BC1-3 -> ASTC 4x4 transcoding and BC4-7 decompression) on BC-capable GPUs for regression testing
+DM_TOUCH_HAPTICS_STRENGTH	player	`=0.1..1` sets how strong the touch-control tap is (default 0.6, the light tap; above 0.6 the medium and above 0.8 the heavy style); launcher setting
 DM_TOUCH_HINT	player	Localized words for the iOS right-stick hint, shown once per launch when the 3D layout has room and no controller is connected. Empty disables the hint
 DM_TOUCH_LAYOUT	player	The player's per-layout touch-control arrangement, encoded by the shell's touch layout editor. Invalid values keep the built-in positions
 DM_TOUCH_SIZE	player	iOS touch-control size: small, medium (default) or large. Controls move toward medium when the requested size does not fit

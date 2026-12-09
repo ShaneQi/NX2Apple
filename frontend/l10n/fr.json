@@ -2314,6 +2314,8 @@
   "launch.set.DM_SW2": "Manettes Switch 2",
   "launch.set.DM_SW2.note": "Utilise les Joy-Con 2 et la Pro Controller 2 en Bluetooth : maintenez Sync sur une manette pendant le jeu pour l’associer (sur iPhone et iPad, après chaque lancement). Le système demande une seule fois l’accès au Bluetooth.",
   "launch.set.DM_TOUCH_HAPTICS": "Retour tactile",
+  "launch.set.DM_TOUCH_HAPTICS_STRENGTH": "Intensité du retour tactile",
+  "launch.set.DM_TOUCH_HAPTICS_STRENGTH.note": "La force du retour quand un bouton à l'écran est pressé.",
   "launch.set.DM_TOUCH_SIZE": "Taille",
   "launch.set.DM_TOUCH_SIZE.note": "La taille des commandes à l'écran. Elles se rapprochent de la taille moyenne quand une taille ne tient pas à l'écran.",
   "launch.set.DM_TOUCH_STICK": "Stick gauche",

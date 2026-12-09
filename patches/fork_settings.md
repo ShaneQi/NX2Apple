@@ -18,6 +18,10 @@ iPhone and iPad only (available on the start screen and in the in-game menu, not
 
 iPhone and iPad only (on the start screen and in the in-game menu, the Mac has its own **Mute Game Audio** in the in-game menu). Off by default. Turn it on to silence the game. The in-game menu turns it on and off while the game runs, and the choice is saved for that game.
 
+### Touch feedback strength
+
+iPhone and iPad only, shown while **Touch feedback** is on. Sets how strong the tap is when an on-screen button is pressed, from 10 % to 100 % (`DM_TOUCH_HAPTICS_STRENGTH`, `0.1` to `1`). The default, 60 %, is the light tap the controls always played. Above 60 % the tap moves to a medium style and above 80 % to a heavy one.
+
 ### Touch controls size and left stick
 
 **Size** (small, medium or large) sets the size of the on-screen controls, and **Left stick** (corner, higher or inward) sets where the left stick sits. They are the same two choices as in the shell's settings, for a game's own app. A size that does not fit the screen moves toward medium, and the player's arrangement of single controls in the shell (`DM_TOUCH_LAYOUT`) is not edited here. The controller layout (2D, 3D, Tap) stays in the in-game menu.

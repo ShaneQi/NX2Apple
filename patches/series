@@ -47,3 +47,4 @@
 0090-host-audio-re-signal-audioout-release-event-whil.patch
 0091-host-uemalloc-keep-a-dedicated-delayed-free-ring.patch
 0092-ios-offer-mute-game-audio-in-the-settings-and-th.patch
+0093-ios-gamepad-let-the-player-set-how-strong-the-to.patch

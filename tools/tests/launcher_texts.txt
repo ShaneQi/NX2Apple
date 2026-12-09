@@ -69,6 +69,7 @@ Higher
 Higher renders more pixels: slower and warmer.
 Hold frames when late
 Horizontal position
+How strong the tap is when an on-screen button is pressed.
 Inward
 Italian
 Japanese
@@ -148,6 +149,7 @@ Thai
 The first start waits a few minutes for it, once.
 The size of the on-screen controls. Controls move toward medium when a size does not fit the screen.
 Touch feedback
+Touch feedback strength
 Traditional Chinese
 Up to one frame more display latency.
 Upscaling
