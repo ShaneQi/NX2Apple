@@ -442,14 +442,14 @@ package struct InstallCard: View {
         }
     }
 
-    /// The other kind of IPA: the IPA of the last export is not the one this choice makes, so step 1 starts again.
+    /// The other kind of IPA: the IPA of the last export is not the one this choice makes, so step 1 starts again, unless this
+    /// kind's own export is still there from before (BuildStore.switchExportKind).
     private func pickKind(_ kind: String) {
         let oneGame = kind == "one", framework = kind == "framework"
         guard oneGame != devices.exportOneGame || framework != devices.exportFramework else { return }
+        let old = devices.exportOneGame ? "one" : devices.exportFramework ? "framework" : "shared"
         devices.exportOneGame = oneGame
         devices.exportFramework = framework
-        build.exportedIPAPath = ""
-        build.clearSeparateRomfsState(includeActiveBuild: false)
-        build.send = .idle
+        build.switchExportKind(from: old, to: kind)
     }
 }

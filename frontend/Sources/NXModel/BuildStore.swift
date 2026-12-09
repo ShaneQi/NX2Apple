@@ -509,6 +509,8 @@ func hop(_ body: @escaping @MainActor () -> Void) {
     var psoPollGeneration = 0
     var psoPollTask: Task<Void, Never>?
     var archiveGeneration = 0
+    /// The export each kind of IPA left behind while another kind is chosen, so choosing it again shows it done (BuildStore+ExportKind.swift).
+    var parkedExports: [String: ParkedExport] = [:]
 
     /// - Parameters:
     ///   - volumesRoot: where external drives are mounted (the failure classifier reads it).
