@@ -8,6 +8,11 @@ public final class ShellSettingsStore: @unchecked Sendable {
     public static let keyMapKey = "keyMap"
     public static let padMergeKey = "padMerge"
     public static let audioMixKey = "audioMix"
+    public static let audioMuteKey = "audioMute"                 // true: DM_AUDIO_MUTE=1 for games that leave it alone
+    public static let touchHapticsKey = "touchHaptics"           // false: DM_TOUCH_HAPTICS=0 for games that leave it alone
+    public static let touchHapticsStrengthKey = "touchHapticsStrength"   // DM_TOUCH_HAPTICS_STRENGTH, 0.1 to 1 (0.6 built in, never stored)
+    public static let touchHapticsStrengthRange: ClosedRange<Double> = 0.1...1
+    public static let touchHapticsStrengthDefault = 0.6
     public static let playersKey = "players.list"
     public static let activePlayerSlotKey = "players.activeSlot"
     public static let stickDeadzoneLeftKey = "stickDeadzoneLeft"
@@ -432,6 +437,41 @@ public final class ShellSettingsStore: @unchecked Sendable {
         }
     }
 
+    /// Whether games start muted (`DM_AUDIO_MUTE`). A game's own choice and its in-game menu still win.
+    public var audioMute: Bool { defaults.bool(forKey: Self.audioMuteKey) }
+    public func storeAudioMute(_ on: Bool) {
+        if on {
+            defaults.set(true, forKey: Self.audioMuteKey)
+        } else {
+            defaults.removeObject(forKey: Self.audioMuteKey)
+        }
+    }
+
+    /// Whether the on-screen buttons tap the phone when pressed (`DM_TOUCH_HAPTICS`, on by default).
+    public var touchHaptics: Bool { defaults.object(forKey: Self.touchHapticsKey) as? Bool ?? true }
+    public func storeTouchHaptics(_ on: Bool) {
+        if on {
+            defaults.removeObject(forKey: Self.touchHapticsKey)
+        } else {
+            defaults.set(false, forKey: Self.touchHapticsKey)
+        }
+    }
+
+    /// How strong that tap is (`DM_TOUCH_HAPTICS_STRENGTH`), in steps of 0.1.
+    public var touchHapticsStrength: Double {
+        guard let raw = defaults.object(forKey: Self.touchHapticsStrengthKey) as? Double, raw.isFinite else { return Self.touchHapticsStrengthDefault }
+        return min(max(raw, Self.touchHapticsStrengthRange.lowerBound), Self.touchHapticsStrengthRange.upperBound)
+    }
+    public func storeTouchHapticsStrength(_ value: Double) {
+        let stepped = (value * 10).rounded() / 10
+        let clamped = min(max(stepped, Self.touchHapticsStrengthRange.lowerBound), Self.touchHapticsStrengthRange.upperBound)
+        if abs(clamped - Self.touchHapticsStrengthDefault) < 1e-6 {
+            defaults.removeObject(forKey: Self.touchHapticsStrengthKey)
+        } else {
+            defaults.set(clamped, forKey: Self.touchHapticsStrengthKey)
+        }
+    }
+
     /// DM_PAD_MAP is deliberately excluded. The host merges it per button at launch.
     /// The shell's value for each `DM_*` switch a game's own settings leave alone.
     public var gameDefaults: [String: String] {
@@ -439,6 +479,11 @@ public final class ShellSettingsStore: @unchecked Sendable {
         if let showFPS { values["DM_SHOW_FPS"] = showFPS ? "1" : "0" }
         if padMerge { values["DM_PAD_MERGE"] = "1" }
         if audioMix { values["DM_AUDIO_MIX"] = "1" }
+        if audioMute { values["DM_AUDIO_MUTE"] = "1" }
+        if !touchHaptics { values["DM_TOUCH_HAPTICS"] = "0" }
+        if abs(touchHapticsStrength - Self.touchHapticsStrengthDefault) >= 1e-6 {
+            values["DM_TOUCH_HAPTICS_STRENGTH"] = String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), touchHapticsStrength)
+        }
         let landscapeSize = touchSize(for: .landscape)
         let portraitSize = touchSize(for: .portrait)
         if landscapeSize != "medium" { values["DM_TOUCH_SIZE"] = landscapeSize }

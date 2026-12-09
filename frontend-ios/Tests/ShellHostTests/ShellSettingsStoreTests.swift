@@ -131,6 +131,40 @@ import ShellUI
         #expect(GameSettingsStore(profile: profile, defaults: defaults).values()[layout.env] == "2", "an unset shell mode preserves the game's Tap default")
     }
 
+    @Test func audioMuteDefaultsOffAndStartsGamesMutedWhenOn() {
+        let store = shell()
+        #expect(!store.audioMute)
+        #expect(store.gameDefaults["DM_AUDIO_MUTE"] == nil)
+
+        store.storeAudioMute(true)
+        #expect(store.gameDefaults["DM_AUDIO_MUTE"] == "1")
+        #expect(ShellSettingsStore(defaults: store.defaults).audioMute)
+
+        store.storeAudioMute(false)
+        #expect(store.defaults.object(forKey: ShellSettingsStore.audioMuteKey) == nil)
+        #expect(store.gameDefaults["DM_AUDIO_MUTE"] == nil)
+    }
+
+    @Test func touchHapticsDefaultsOnAtTheBuiltInStrength() {
+        let store = shell()
+        #expect(store.touchHaptics && store.touchHapticsStrength == 0.6)
+        #expect(store.gameDefaults["DM_TOUCH_HAPTICS"] == nil && store.gameDefaults["DM_TOUCH_HAPTICS_STRENGTH"] == nil)
+
+        store.storeTouchHaptics(false)
+        #expect(store.gameDefaults["DM_TOUCH_HAPTICS"] == "0")
+        store.storeTouchHaptics(true)
+        #expect(store.defaults.object(forKey: ShellSettingsStore.touchHapticsKey) == nil)
+
+        store.storeTouchHapticsStrength(0.94)
+        #expect(store.touchHapticsStrength == 0.9)
+        #expect(store.gameDefaults["DM_TOUCH_HAPTICS_STRENGTH"] == "0.9")
+        store.storeTouchHapticsStrength(5)
+        #expect(store.gameDefaults["DM_TOUCH_HAPTICS_STRENGTH"] == "1.0")
+        store.storeTouchHapticsStrength(0.6)
+        #expect(store.defaults.object(forKey: ShellSettingsStore.touchHapticsStrengthKey) == nil)
+        #expect(store.gameDefaults["DM_TOUCH_HAPTICS_STRENGTH"] == nil)
+    }
+
     @Test func audioMixDefaultsOffPersistsAndClearsKeyWhenDisabled() {
         let store = shell()
         #expect(!store.audioMix)

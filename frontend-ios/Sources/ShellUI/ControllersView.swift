@@ -145,6 +145,33 @@ public struct ControllersView: View {
                         .accessibilityIdentifier("controllers.rumbleGain")
                     }
                     .padding(.vertical, 2)
+
+                    Toggle(isOn: Binding(get: { store.touchHaptics }, set: { store.storeTouchHaptics($0); revision += 1 })) {
+                        Label(ShellStrings.text("Touch feedback"), systemImage: "hand.tap")
+                            .labelStyle(SettingsRowLabelStyle())
+                    }
+                    .toggleStyle(NativeCreamToggleStyle())
+                    .accessibilityIdentifier("controllers.touchHaptics")
+
+                    if store.touchHaptics {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Label(ShellStrings.text("Touch feedback strength"), systemImage: "dial.low")
+                                    .labelStyle(SettingsRowLabelStyle())
+                                Spacer()
+                                Text("\(Int((store.touchHapticsStrength * 100).rounded())) %")
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                            }
+                            Slider(
+                                value: Binding(get: { store.touchHapticsStrength }, set: { store.storeTouchHapticsStrength($0); revision += 1 }),
+                                in: ShellSettingsStore.touchHapticsStrengthRange,
+                                step: 0.1
+                            )
+                            .accessibilityIdentifier("controllers.touchHapticsStrength")
+                        }
+                        .padding(.vertical, 2)
+                    }
                 } header: {
                     Text(ShellStrings.text("Sticks and rumble"))
                 } footer: {

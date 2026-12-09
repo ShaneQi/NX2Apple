@@ -7,6 +7,7 @@ enum ShellSettingsRows {
     static let hud = "shell.hud"
     static let showFPS = "shell.showFPS"
     static let audioMix = "shell.audioMix"
+    static let audioMute = "shell.audioMute"
     static let touchSize = "shell.touchSize"
     static let touchStick = "shell.touchStick"
     static let targetPrefix = "shs.row."
@@ -243,6 +244,20 @@ struct ShellSettingsView: View {
                     .accessibilityIdentifier("setting.shell.audioMix")
                     .shellTarget("shs.row.\(ShellSettingsRows.audioMix)") {
                         store.storeAudioMix(!store.audioMix)
+                        revision += 1
+                    }
+
+                    Toggle(isOn: Binding(get: { store.audioMute }, set: { on in
+                        store.storeAudioMute(on)
+                        revision += 1
+                    })) {
+                        Label(ShellStrings.text("Mute game audio"), systemImage: "speaker.slash")
+                            .labelStyle(SettingsRowLabelStyle())
+                    }
+                    .toggleStyle(NativeCreamToggleStyle())
+                    .accessibilityIdentifier("setting.shell.audioMute")
+                    .shellTarget("shs.row.\(ShellSettingsRows.audioMute)") {
+                        store.storeAudioMute(!store.audioMute)
                         revision += 1
                     }
                 } header: {
