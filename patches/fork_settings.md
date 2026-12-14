@@ -35,7 +35,7 @@ On an iPhone or iPad whose GPU does not read block-compressed (BC) textures itse
 
 ### In-game menu and TV play
 
-On iPhone and iPad, with a TV connected and a physical controller paired, both the touch controls and the settings gear hide. Disconnect the controller to use touch again, or disconnect the TV to bring the picture and gear back to the device in its earlier mode. The in-game menu also includes **Mix with other audio** on iPhone and iPad.
+On iPhone and iPad, with a TV connected and a physical controller paired, both the touch controls and the settings gear hide. Disconnect the controller to use touch again, or disconnect the TV to bring the picture and gear back to the device in its earlier mode. The in-game menu also includes **Mix with other audio** and **Mute sound** on iPhone and iPad. The shell's Settings, under Sound, can mute every game that leaves Mute sound alone.
 
 ### Fork settings in a file
 

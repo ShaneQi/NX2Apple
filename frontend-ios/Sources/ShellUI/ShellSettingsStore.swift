@@ -8,6 +8,7 @@ public final class ShellSettingsStore: @unchecked Sendable {
     public static let keyMapKey = "keyMap"
     public static let padMergeKey = "padMerge"
     public static let audioMixKey = "audioMix"
+    public static let audioMuteKey = "audioMute"                 // true: DM_AUDIO_MUTE=1 for games that leave it alone
     public static let playersKey = "players.list"
     public static let activePlayerSlotKey = "players.activeSlot"
     public static let stickDeadzoneLeftKey = "stickDeadzoneLeft"
@@ -432,6 +433,16 @@ public final class ShellSettingsStore: @unchecked Sendable {
         }
     }
 
+    /// Whether games start muted (`DM_AUDIO_MUTE`). A game's own choice and its in-game menu still win.
+    public var audioMute: Bool { defaults.bool(forKey: Self.audioMuteKey) }
+    public func storeAudioMute(_ on: Bool) {
+        if on {
+            defaults.set(true, forKey: Self.audioMuteKey)
+        } else {
+            defaults.removeObject(forKey: Self.audioMuteKey)
+        }
+    }
+
     /// DM_PAD_MAP is deliberately excluded. The host merges it per button at launch.
     /// The shell's value for each `DM_*` switch a game's own settings leave alone.
     public var gameDefaults: [String: String] {
@@ -439,6 +450,7 @@ public final class ShellSettingsStore: @unchecked Sendable {
         if let showFPS { values["DM_SHOW_FPS"] = showFPS ? "1" : "0" }
         if padMerge { values["DM_PAD_MERGE"] = "1" }
         if audioMix { values["DM_AUDIO_MIX"] = "1" }
+        if audioMute { values["DM_AUDIO_MUTE"] = "1" }
         let landscapeSize = touchSize(for: .landscape)
         let portraitSize = touchSize(for: .portrait)
         if landscapeSize != "medium" { values["DM_TOUCH_SIZE"] = landscapeSize }

@@ -131,6 +131,22 @@ import ShellUI
         #expect(GameSettingsStore(profile: profile, defaults: defaults).values()[layout.env] == "2", "an unset shell mode preserves the game's Tap default")
     }
 
+    @Test func audioMuteDefaultsOffPersistsAndReachesGamesThatLeaveItAlone() {
+        let store = shell()
+        #expect(!store.audioMute)
+        #expect(store.gameDefaults["DM_AUDIO_MUTE"] == nil)
+
+        store.storeAudioMute(true)
+        #expect(store.audioMute)
+        #expect(store.gameDefaults["DM_AUDIO_MUTE"] == "1")
+        #expect(ShellSettingsStore(defaults: store.defaults).audioMute)
+
+        store.storeAudioMute(false)
+        #expect(!store.audioMute)
+        #expect(store.defaults.object(forKey: ShellSettingsStore.audioMuteKey) == nil)
+        #expect(store.gameDefaults["DM_AUDIO_MUTE"] == nil)
+    }
+
     @Test func audioMixDefaultsOffPersistsAndClearsKeyWhenDisabled() {
         let store = shell()
         #expect(!store.audioMix)
