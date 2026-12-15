@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Wed, 9 Dec 2026 03:02:54 +0000
+Date: Tue, 15 Dec 2026 03:01:22 +0000
 Subject: [PATCH] ios/gamepad: let the player set how strong the touch-control
  tap is
 
@@ -10,30 +10,25 @@ switch (DM_TOUCH_HAPTICS). Players who want a firmer or a fainter tap had
 no way to get one.
 
 DM_TOUCH_HAPTICS_STRENGTH (Touch feedback strength, 0.1 to 1 in steps of
-0.1, shown while Touch feedback is on) sets it. The default, 0.6, keeps
-today's light tap exactly. A light generator at full intensity is still a
-faint tap, so above 0.6 the generator moves to the medium style and above
-0.8 to the heavy style, each at the strength as its intensity. The
-in-game menu takes the new strength at once: the generator is rebuilt,
-because its style is fixed when it is created.
+0.1, shown while Touch feedback is on) sets it on the settings screen. The
+default, 0.6, keeps today's light tap exactly. A light generator at full
+intensity is still a faint tap, so above 0.6 the generator moves to the
+medium style and above 0.8 to the heavy style, each at the strength as its
+intensity. The strength is read when the game starts.
 
 Front-ends: new: DM_TOUCH_HAPTICS_STRENGTH, a range setting (0.1 to 1,
-default 0.6, needs DM_TOUCH_HAPTICS=1) in dm/launcher.json, live in the
-in-game menu.
+default 0.6, needs DM_TOUCH_HAPTICS=1) in dm/launcher.json, read at start.
 
-Upstream-Status: pending
-Reason: Adjustable touch-control haptic strength on iPhone and iPad (upstream PR not open yet)
+Upstream-Status: forwarded seedds/nxnative#4097
+Reason: Adjustable touch-control haptic strength on iPhone and iPad
 Issue: none
 
 ---
  dm/games/settings.tsv                    |  1 +
- dm/ios/Sources/DmGameMenu.h              |  1 +
- dm/ios/Sources/DmGamepad.m               | 35 ++++++++++++++++++++----
+ dm/ios/Sources/DmGamepad.m               | 29 +++++++++++++++++++-----
  dm/ios/Sources/LauncherRow.swift         |  1 +
- dm/ios/Sources/front_ios.m               |  1 +
- dm/ios/tests/duo/Tests/DuoHarnessTests.m |  2 +-
  dm/tools/tests/test_launcher_settings.py |  2 +-
- 7 files changed, 35 insertions(+), 8 deletions(-)
+ 4 files changed, 26 insertions(+), 7 deletions(-)
 
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
 index 53a671f..d8a98bd 100644
@@ -47,20 +42,8 @@ index 53a671f..d8a98bd 100644
  DM_TOUCH_SIZE	choice	small=Small,medium=Medium,large=Large	medium	platform:ios	Controls	Size	The size of the on-screen controls. Controls move toward medium when a size does not fit the screen.
  DM_TOUCH_STICK	choice	corner=Corner,higher=Higher,inward=Inward	corner	platform:ios	Controls	Left stick	Where the left stick of the on-screen controls sits.
  DM_MENU_BUTTON	choice	dim=Dimmed,fade=Auto-hide,off=Off	dim	platform:ios	Controls	Menu button
-diff --git a/dm/ios/Sources/DmGameMenu.h b/dm/ios/Sources/DmGameMenu.h
-index af38d1d..b18edb1 100644
---- a/dm/ios/Sources/DmGameMenu.h
-+++ b/dm/ios/Sources/DmGameMenu.h
-@@ -13,6 +13,7 @@ int dm_pad_layout(void);   // DmGamepad.m: 0 = 2D, 1 = 3D, 2 = Tap (DM_GAME_PAD_
- bool dm_pad_layout_offered(int layout);   // Tap only in handheld mode
- void dm_pad_layout_set(int layout);   // releases every touch first, and is saved for the next start
- void dm_gamepad_touch_feedback(bool on);   // DM_TOUCH_HAPTICS
-+void dm_gamepad_touch_feedback_strength(double strength);   // DM_TOUCH_HAPTICS_STRENGTH, 0.1 to 1
- bool dm_setting_live(const char *env, const char *value);
- bool dm_tv_connected(void);   // front_ios.m: true while an external display presents the game window
- void *dm_quit_menu(void);   // front_ios.m: the menu's last item, Quit <game>, which opens the quit prompt (a retained UIMenu, shown inline)   // front_ios.m: value NULL asks whether the running game takes env at once; otherwise applies it
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index d44dd67..803a61a 100644
+index d44dd67..5994cfa 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
 @@ -272,6 +272,21 @@ static const int k_btns[] = {B_ZL, B_L, B_ZR, B_R, B_MINUS, B_PLUS, B_LS, B_RS};
@@ -107,7 +90,7 @@ index d44dd67..803a61a 100644
          _owner = [NSMapTable strongToStrongObjectsMapTable]; _faceOf = [NSMapTable strongToStrongObjectsMapTable];
          _textEditing = [NSHashTable weakObjectsHashTable];
          if (!k_idle) {
-@@ -647,7 +662,14 @@ static BOOL parseMenuPosition(NSString *value, CGPoint *out) {
+@@ -647,7 +662,9 @@ static BOOL parseMenuPosition(NSString *value, CGPoint *out) {
  - (void)menuOpen:(BOOL)open { _menuIsOpen = open; if (open) kbd_reset(); [self showMenu]; }
  - (void)setTouchFeedback:(BOOL)on {
      if (!on) { _touchFeedback = nil; return; }
@@ -115,15 +98,10 @@ index d44dd67..803a61a 100644
 +    if (_touchFeedback) return;
 +    UIImpactFeedbackStyle style = touch_feedback_style(_touchFeedbackStrength, &_touchFeedbackIntensity);
 +    _touchFeedback = [[UIImpactFeedbackGenerator alloc] initWithStyle:style]; [_touchFeedback prepare];
-+}
-+- (void)setTouchFeedbackStrength:(double)strength {
-+    _touchFeedbackStrength = strength;
-+    if (!_touchFeedback) return;   // off: the strength is used when it is turned on again
-+    _touchFeedback = nil; [self setTouchFeedback:YES];   // the style is fixed at init, so a new strength takes a new generator
  }
  
  // ---- Layout (points; computed inside the safe area) ----
-@@ -824,7 +846,7 @@ static int lockedKey(int c) {   // DmPadGeometry.h's control → the key it pres
+@@ -824,7 +841,7 @@ static int lockedKey(int c) {   // DmPadGeometry.h's control → the key it pres
      uint64_t pressed = (face | dpad | btn) & ~(_faceBits | _dpadBits | _btnBits);
      unsigned gripping = (_stick[0] ? 1u : 0) | (_stick[1] ? 2u : 0);
      if (pressed || (gripping & ~_hapticSticks)) {
@@ -132,14 +110,6 @@ index d44dd67..803a61a 100644
      }
      _hapticSticks = gripping;
      _faceBits = face; _dpadBits = dpad; _btnBits = btn;
-@@ -1574,6 +1596,7 @@ UIView *dm_gamepad_view(CGRect frame) {
- void dm_gamepad_arrange(UIView *view, DmLayout layout) { [(DmGamepad *)view arrange:layout]; }
- void dm_gamepad_opmode_changed(void) { [g_view opmodeChanged]; }
- void dm_gamepad_touch_feedback(bool on) { [g_view setTouchFeedback:on]; }
-+void dm_gamepad_touch_feedback_strength(double strength) { [g_view setTouchFeedbackStrength:strength]; }
- int dm_pad_layout(void) { return g_view ? [g_view padLayout] : 0; }
- bool dm_pad_layout_offered(int layout) { return layout == 0 || layout == 1 || (layout == 2 && dm_opmode() == 0); }
- void dm_pad_layout_set(int layout) { [g_view setPadLayout:layout]; }
 diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
 index 45dd6b0..90409a4 100644
 --- a/dm/ios/Sources/LauncherRow.swift
@@ -152,31 +122,6 @@ index 45dd6b0..90409a4 100644
          "DM_TOUCH_SIZE": "hand.point.up.left",
          "DM_TOUCH_STICK": "dpad",
          "DM_MENU_BUTTON": "gearshape",
-diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index 20e1a27..094061d 100644
---- a/dm/ios/Sources/front_ios.m
-+++ b/dm/ios/Sources/front_ios.m
-@@ -462,6 +462,7 @@ bool dm_setting_live(const char *env, const char *value) {
-     if (!strcmp(env, "DM_ROTATION")) { if (value) dm_rotation_set(value); return true; }
-     if (!strcmp(env, "DM_SHOW_FPS")) { if (value) [g_root showFPS:atoi(value) != 0]; return true; }
-     if (!strcmp(env, "DM_TOUCH_HAPTICS")) { if (value) dm_gamepad_touch_feedback(atoi(value) != 0); return true; }
-+    if (!strcmp(env, "DM_TOUCH_HAPTICS_STRENGTH")) { if (value) dm_gamepad_touch_feedback_strength(fmin(fmax(picture_number(value, 0.6), 0.1), 1)); return true; }
-     if (!strcmp(env, "DM_RUMBLE")) { if (value) { dm_haptics_set_enabled(atoi(value) != 0); LOG("front end: game rumble %s (in-game menu)", atoi(value) ? "on" : "off"); } return true; }
-     if (!strcmp(env, "DM_AUDIO_MIX")) {
-         if (value) {
-diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-index 631f2fc..cf3d636 100644
---- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-+++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-@@ -1090,7 +1090,7 @@ static Class DuoHarnessInstallReservedRegionProbe(UIView *view) API_AVAILABLE(io
-     XCTAssertNotNil(root);
-     [root.view layoutIfNeeded];
-     XCTAssertTrue(dm_setting_live("DM_OPMODE", NULL) && dm_setting_live("DM_RUMBLE", NULL)
--                  && dm_setting_live("DM_SHOW_FPS", NULL) && dm_setting_live("DM_TOUCH_HAPTICS", NULL) && dm_setting_live("DM_AUDIO_MIX", NULL) && dm_setting_live("DM_AUDIO_MUTE", NULL)
-+                  && dm_setting_live("DM_SHOW_FPS", NULL) && dm_setting_live("DM_TOUCH_HAPTICS", NULL) && dm_setting_live("DM_TOUCH_HAPTICS_STRENGTH", NULL) && dm_setting_live("DM_AUDIO_MIX", NULL) && dm_setting_live("DM_AUDIO_MUTE", NULL)
-                   && dm_setting_live("DM_VIEWPORT_CUSTOM", NULL) && dm_setting_live("DM_VIEWPORT_SCALE", NULL)
-                   && dm_setting_live("DM_VIEWPORT_X", NULL) && dm_setting_live("DM_VIEWPORT_Y", NULL));
-     XCTAssertFalse(dm_setting_live("DM_MENU_BUTTON", NULL), @"The gear opens the menu, so the menu cannot offer to hide it");
 diff --git a/dm/tools/tests/test_launcher_settings.py b/dm/tools/tests/test_launcher_settings.py
 index 5100185..c13f5a7 100644
 --- a/dm/tools/tests/test_launcher_settings.py
