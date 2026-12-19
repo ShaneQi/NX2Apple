@@ -35,7 +35,10 @@ import Combine
             .advanced("demo.0"), .confirmReset("demo.0"), .confirmUpdate, .gamePage("demo.0"), .allGames,
             .search, .builds, .supportedGames, .quickMenu, .manage("demo.0"), .stopped, .confirmStopBuild, .confirmQuitPaused,
             .cloudSave(.init(gameName: "Sample", outcome: .bothChanged, local: .init(hash: "a", saved: nil), cloud: .init(hash: "b", saved: nil), reason: nil, backups: FileManager.default.temporaryDirectory)),
-            .cloudSave(.init(gameName: "Sample", outcome: .unreadable, local: .init(hash: "a", saved: nil), cloud: nil, reason: "Offline", backups: FileManager.default.temporaryDirectory))]
+            .cloudSave(.init(gameName: "Sample", outcome: .unreadable, local: .init(hash: "a", saved: nil), cloud: nil, reason: "Offline", backups: FileManager.default.temporaryDirectory)),
+            .cloudVersions(.init(gameName: "Sample", versions: [.init(id: "current", isCurrent: true, device: "MacBook Pro", modified: nil, bytes: 120, save: nil),
+                                                                 .init(id: "/copy", isCurrent: false, device: "iPhone", modified: nil, bytes: 120, save: nil)],
+                                 backups: FileManager.default.temporaryDirectory))]
         for size in [CGSize(width: 1280, height: 800), CGSize(width: 900, height: 680)] {
             let driver = MockConsoleDriver(scenario: .full, animated: false)
             driver.state.stopped = .init(gameID: "demo.0", lastSave: nil)

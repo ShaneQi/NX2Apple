@@ -104,9 +104,23 @@ struct CloudSaveQuestion: Equatable, Identifiable {
     var backups: URL
 }
 
+/// The question before the comparison when iCloud Drive holds the cloud's file in conflict: two devices wrote it before either
+/// synced, and iCloud kept each copy. The player keeps one, the others go to this Mac's backups.
+struct CloudVersionsQuestion: Equatable, Identifiable {
+    var id = UUID()
+    var gameName: String
+    /// The copy the file shows now first, then the conflict versions.
+    var versions: [CloudFileVersion]
+    /// Why keeping the last pick failed: the question stays, with this above it.
+    var failure: String?
+    var backups: URL
+}
+
 enum CloudSaveStep: Equatable {
     /// The cloud's save is being brought onto this Mac. `long`: it has taken a while, so playing without it is offered too.
     case fetching(gameName: String, long: Bool)
+    /// iCloud Drive holds the cloud's file in conflict: the player picks the version to keep before the saves are compared.
+    case versions(CloudVersionsQuestion)
     case asking(CloudSaveQuestion)
 }
 
@@ -118,6 +132,7 @@ enum CloudSaveStep: Equatable {
     /// Set by the gate; visual QA sets it to draw a step.
     @Published var step: CloudSaveStep?
     private let fetcher: CloudFileFetching
+    private let conflicts: any CloudFileConflictChecking
     private let longWait: TimeInterval
     private var start: CloudSaveStart?
     private var proceed: (([String: String]) -> Void)?
@@ -129,8 +144,10 @@ enum CloudSaveStep: Equatable {
     /// The longest the engine's report may take: its own wait for the cloud's file and the reading of both saves.
     nonisolated static let reportTimeout: TimeInterval = 60
 
-    init(fetcher: CloudFileFetching = CoordinatedCloudFetch(), longWait: TimeInterval = 8) {
+    init(fetcher: CloudFileFetching = CoordinatedCloudFetch(), conflicts: any CloudFileConflictChecking = ICloudFileConflicts(),
+         longWait: TimeInterval = 8) {
         self.fetcher = fetcher
+        self.conflicts = conflicts
         self.longWait = longWait
     }
 
@@ -154,7 +171,7 @@ enum CloudSaveStep: Equatable {
         let flag = CancelFlag()
         cancelled = flag
         step = .fetching(gameName: start.gameName, long: false)
-        let fetcher = fetcher
+        let fetcher = fetcher, conflicts = conflicts
         Task { [weak self, longWait] in
             try? await Task.sleep(nanoseconds: UInt64(longWait * 1_000_000_000))
             guard let self, !flag.isSet, case .fetching(let name, false) = self.step else { return }
@@ -162,6 +179,17 @@ enum CloudSaveStep: Equatable {
         }
         Task.detached {
             let fetched = fetcher.fetch(start.cloudFile) { flag.isSet }
+            // A file iCloud holds in conflict is asked about first: the comparison would read whichever copy the file shows now
+            if case .ready = fetched, !flag.isSet {
+                let versions = conflicts.versions(of: start.cloudFile)
+                if versions.count > 1 {
+                    await MainActor.run { [weak self] in
+                        guard let self, !flag.isSet, self.cancelled === flag else { return }
+                        self.step = .versions(CloudVersionsQuestion(gameName: start.gameName, versions: versions, backups: start.backups))
+                    }
+                    return
+                }
+            }
             let found = Self.compare(start, fetched: fetched)
             await MainActor.run { [weak self] in
                 guard let self, !flag.isSet, self.cancelled === flag else { return }
@@ -245,7 +273,7 @@ enum CloudSaveStep: Equatable {
         switch step {
         case .fetching: guard choice == .offline else { return }; cancelled?.set()
         case let .asking(q): guard (q.outcome == .unreadable) == (choice == .offline) else { return }
-        case nil: return
+        case .versions, nil: return
         }
         if let start, start.syncsInLauncher, choice == .cloud || choice == .local {
             let flag = CancelFlag()
@@ -277,6 +305,32 @@ enum CloudSaveStep: Equatable {
     func retry() {
         guard case .asking = step else { return }
         run()
+    }
+
+    /// The player's pick of the versions iCloud kept: the others go to this Mac's backups (each as a "cloud" backup), the picked
+    /// one becomes the cloud's file, and the check runs again on it. A pick that fails keeps the question, with the reason.
+    func keepVersion(_ id: String) {
+        guard case let .versions(q) = step, q.versions.contains(where: { $0.id == id }), let start else { return }
+        let flag = CancelFlag()
+        cancelled = flag
+        step = .fetching(gameName: start.gameName, long: false)
+        let conflicts = conflicts, save = start.save
+        Task.detached {
+            let result = conflicts.keep(id, of: start.cloudFile) { version in
+                _ = try CloudSaveArchive.backupCloudArchive(cloudFile: version, save: save)
+            }
+            await MainActor.run { [weak self] in
+                guard let self, self.cancelled === flag, !flag.isSet else { return }
+                if case let .failed(why) = result {
+                    var again = q
+                    again.id = UUID()
+                    again.failure = why
+                    self.step = .versions(again)
+                } else {
+                    self.run()   // resolved, or iCloud changed them meanwhile: read the file (and any versions) again
+                }
+            }
+        }
     }
 
     func cancel() {

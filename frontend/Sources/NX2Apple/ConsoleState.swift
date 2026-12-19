@@ -165,9 +165,11 @@ enum ConsoleSheet: Equatable {
     /// confirmExit: "Leave console mode?", over what is open (the menu's Exit, or B on the home screen).
     /// confirmMapping: "Save changes?", leaving the button mapping after something on it changed.
     /// cloudSave: the cloud's save and this Mac's both changed, or the cloud's cannot be read: the player chooses before the start (#957).
+    /// cloudVersions: iCloud Drive holds the cloud's save in conflict: the player keeps one of the copies before the saves are compared.
     /// advanced: a game's advanced options. confirmReset: "Reset this game's options?". confirmUpdate: install the app's update, or restart into it.
     case options(String), controllers, explanation(String), homeButtonHint, menu, mapping, gamePad(String), library, settings, language, cloudSaves, confirmExit, confirmMapping
     case advanced(String), confirmReset(String), confirmUpdate, cloudSave(CloudSaveQuestion), mngMigration(MngMigrationQuestion)
+    case cloudVersions(CloudVersionsQuestion)
     /// #816: a game's page (A on a tile), all games with their filters, the search with its keyboard, the builds, the quick menu (−),
     /// a game's Manage panel, "stopped unexpectedly" after a crash, and the questions before Stop and before quitting a paused game (#952).
     case gamePage(String), allGames, search, builds, quickMenu, manage(String), stopped, confirmStopBuild, confirmQuitPaused
@@ -196,6 +198,7 @@ enum ConsoleSheet: Equatable {
         case .confirmQuitPaused: return "console.confirmQuitPaused"
         case .language: return "console.language"
         case .cloudSave: return "console.cloudSave"
+        case .cloudVersions: return ConsoleCloudVersionsView.scope
         case .mngMigration: return ConsoleMngMigrationView.scope
         case .confirmExit: return "console.confirmExit"
         case .confirmMapping: return "console.confirmMapping"
@@ -421,6 +424,12 @@ struct ConsoleState {
         startingGameID = nil
         sheets = [.cloudSave(question)]
     }
+    /// iCloud kept more than one copy of the cloud's save: Starting ends while the player picks the one to keep.
+    mutating func askCloudVersions(_ question: CloudVersionsQuestion) {
+        guard !exited else { return }
+        startingGameID = nil
+        sheets = [.cloudVersions(question)]
+    }
     /// First-time MNG shared-save migration choice presented before launching.
     mutating func askMngMigration(_ question: MngMigrationQuestion) {
         guard !exited else { return }
@@ -533,6 +542,8 @@ struct ConsoleState {
     func chooseCloudSave(_ choice: CloudSaveCheck.Choice)
     /// The cloud save question's Try again: the check runs again.
     func retryCloudSave()
+    /// The copy of the cloud's save to keep when iCloud kept more than one (a `CloudFileVersion.id`).
+    func keepCloudVersion(_ id: String)
     /// First-time MNG shared-save migration decision before launching.
     func chooseMngMigration(_ choice: MngSaveMigration.Choice)
 
@@ -598,6 +609,7 @@ extension ConsoleDriver {
     func openHomeButtonSettings() { back() }
     func chooseCloudSave(_ choice: CloudSaveCheck.Choice) { back() }
     func retryCloudSave() { back() }
+    func keepCloudVersion(_ id: String) { back() }
     func chooseMngMigration(_ choice: MngSaveMigration.Choice) { back() }
     func openGamePage(_ gameID: String) {}
     func stepGameTab(_ step: Int) {}

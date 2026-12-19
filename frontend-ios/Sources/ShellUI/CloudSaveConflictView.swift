@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Modal confirmation card shown before launching a game when both the cloud save and this device's save changed since the
-/// last sync, or when the cloud save cannot be read safely.
+/// last sync, when the cloud save cannot be read safely, or when iCloud Drive kept more than one copy of the cloud save.
 public struct CloudSaveConflictView: View {
     public let prompt: CloudSavePrompt
     public let decide: (CloudSaveDecision) -> Void
@@ -13,7 +13,9 @@ public struct CloudSaveConflictView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if prompt.isUnreadable {
+            if !prompt.versions.isEmpty {
+                versionsContent
+            } else if prompt.isUnreadable {
                 unreadableContent
             } else {
                 conflictContent
@@ -74,6 +76,55 @@ public struct CloudSaveConflictView: View {
             .shellTarget("cld.cancel") { decide(.cancel) }
         }
         .padding(.top, 4)
+    }
+
+    /// iCloud Drive kept more than one copy of the cloud save: one card per copy, a tap keeps it (the others are backed up).
+    @ViewBuilder private var versionsContent: some View {
+        HStack(spacing: 8) {
+            Circle().fill(ShellPalette.attention).frame(width: 7, height: 7)
+            Text(ShellStrings.text("Cloud saves").uppercased())
+                .shellType(ShellType.eyebrow)
+                .foregroundStyle(ShellPalette.attention)
+        }
+        Text(ShellStrings.text("iCloud kept more than one save"))
+            .shellType(ShellType.pageTitle)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("cloud.conflict.title")
+        Text(ShellStrings.text("Two devices changed the cloud save for \(prompt.gameTitle) before iCloud synced them, so iCloud kept each copy. Pick the one to keep. The others are backed up in save-backups."))
+            .shellText(15)
+            .foregroundStyle(.white.opacity(0.78))
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("cloud.conflict.note")
+
+        VStack(spacing: 10) {
+            ForEach(Array(prompt.versions.enumerated()), id: \.element.id) { index, version in
+                choiceCard(
+                    symbol: version.symbol,
+                    title: version.device.isEmpty ? ShellStrings.text("Unknown device") : version.device,
+                    detail: versionDetail(version),
+                    identifier: "cloud.versions.\(index)",
+                    target: "cld.version.\(index)"
+                ) {
+                    decide(.keepVersion(version.id))
+                }
+            }
+
+            Button { decide(.cancel) } label: {
+                Text(ShellStrings.text("Cancel"))
+            }
+            .buttonStyle(ShellButtonStyle(fills: true))
+            .padding(.top, 2)
+            .accessibilityIdentifier("cloud.conflict.cancel")
+            .shellTarget("cld.cancel") { decide(.cancel) }
+        }
+        .padding(.top, 4)
+    }
+
+    private func versionDetail(_ version: CloudSaveVersionOption) -> String {
+        let saved = version.saved.isEmpty ? ShellStrings.text("unknown time") : version.saved
+        let size = version.size.isEmpty ? ShellStrings.text("size unknown") : version.size
+        return version.isCurrent ? ShellStrings.text("In the file now · saved \(saved) · \(size)") : ShellStrings.text("Saved \(saved) · \(size)")
     }
 
     @ViewBuilder private var unreadableContent: some View {

@@ -126,7 +126,7 @@ enum GalleryCoverage {
         "ConsoleHint": [.consoleHome], "ConsoleGlyphView": [.consoleHome], "ConsoleHeaderButton": [.consoleHome], "ConsoleControllerButton": [.consoleHome],
         "ConsolePlayersChip": [.console(C.controllersMixed), .consoleHome], "ConsoleGameTile": [.consoleHome], "ConsoleArtwork": [.consoleHome],
         "ConsoleBuildIndicator": [.consoleHomeBuilding], "ConsolePrimaryButton": [.console(C.explainNeedsBuild), .console(C.homeStopped)],
-        "ConsoleLaunchProgress": [.consoleStarting, .console(C.startingOpening)], "ConsoleCloudSaveView": [.console(C.cloudSaveQuestion)],
+        "ConsoleLaunchProgress": [.consoleStarting, .console(C.startingOpening)], "ConsoleCloudSaveView": [.console(C.cloudSaveQuestion)], "ConsoleCloudVersionsView": [.console(C.cloudVersions)],
         "ConsoleMngMigrationView": [.console(C.mngMigration)],
         "ConsoleQuestionLayer": [.console(C.confirmExit)], "ConsoleQuestion": [.console(C.confirmExit), .console(C.confirmStopBuild)],
         "ConsoleAllGamesPage": [.consoleAllGames], "ConsoleGridTile": [.consoleAllGames], "ConsoleSearchPage": [.consoleSearch],
@@ -245,7 +245,8 @@ enum GalleryCoverage {
                                       "download": [.desktop(D.nxkitDownload)], "unpack": [.desktop(D.nxkitUnpack)], "cancelled": [.desktop(D.nxkitCancelled)]])
         add("NxkitBuilder.Availability", ["available": [.nxkitEngine], "needsNewerMacOS": [.nxkitUnavailable], "needsAppleSilicon": [.desktop(D.nxkitAppleSilicon)]])
         add("NxkitFeedbackPrompt.Moment", ["built": [.nxkitFinished], "failed": [.nxkitFailed], "firstLaunch": [.nxkitLibrary]])
-        add("CloudSaveStep", ["fetching": [.sheet(.cloudFetching), .sheet(.cloudFetchingLong)], "asking": [.sheet(.cloudChoose), .sheet(.cloudUnreadable)]])
+        add("CloudSaveStep", ["fetching": [.sheet(.cloudFetching), .sheet(.cloudFetchingLong)], "versions": [.sheet(.cloudVersions)],
+                               "asking": [.sheet(.cloudChoose), .sheet(.cloudUnreadable)]])
         add("SavesModel.DeviceState", ["noDevices": [.desktop(D.savesNoDevices)], "notConnected": [.desktop(D.savesNotConnected)],
                                        "notInstalled": [.desktop(D.savesNotInstalled)], "reading": [.desktop(D.savesReading)], "ready": [.desktop(D.savesReady)],
                                        "failed": [.desktop(D.savesFailed)], "timedOut": [.desktop(D.savesTimedOut)]])
@@ -276,7 +277,7 @@ enum GalleryCoverage {
             "library": [.console(C.menuLibrary)], "settings": [.console(C.menuSettings)], "language": [.console(C.menuLanguage)],
             "cloudSaves": [.console(C.cloudSaves)], "confirmExit": [.console(C.confirmExit)], "confirmMapping": [.console(C.confirmMapping)],
             "advanced": [.console(C.advanced)], "confirmReset": [.console(C.confirmReset)], "confirmUpdate": [.console(C.confirmUpdate)],
-            "cloudSave": [.console(C.cloudSaveQuestion), .console(C.cloudSaveUnreadable)], "mngMigration": [.console(C.mngMigration)], "gamePage": [.consoleGamePage], "allGames": [.consoleAllGames],
+            "cloudSave": [.console(C.cloudSaveQuestion), .console(C.cloudSaveUnreadable)], "cloudVersions": [.console(C.cloudVersions)], "mngMigration": [.console(C.mngMigration)], "gamePage": [.consoleGamePage], "allGames": [.consoleAllGames],
             "search": [.consoleSearch], "builds": [.consoleBuilds], "quickMenu": [.consoleQuickMenu], "manage": [.console(C.manage)],
             "stopped": [.console(C.homeStopped)], "confirmStopBuild": [.console(C.confirmStopBuild)], "confirmQuitPaused": [.console(C.confirmQuitPaused)],
             "supportedGames": [.console(C.supportedGames)]])

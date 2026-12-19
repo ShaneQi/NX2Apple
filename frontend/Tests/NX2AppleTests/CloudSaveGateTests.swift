@@ -27,6 +27,32 @@ private final class FakeFetch: CloudFileFetching, @unchecked Sendable {
     }
 }
 
+/// iCloud's conflict versions as the test decides them: `versions` until a keep that resolves, then none. Each copy not kept is
+/// handed to the gate's backup (the current one as the file, a conflict one as the path in its id).
+private final class FakeConflicts: CloudFileConflictChecking, @unchecked Sendable {
+    private let lock = NSLock()
+    private var pending: [CloudFileVersion]
+    private var answer: CloudFileConflictResolution
+    private(set) var kept: [String] = []
+    private(set) var backedUp: [URL] = []
+    init(_ versions: [CloudFileVersion], answer: CloudFileConflictResolution = .resolved) { pending = versions; self.answer = answer }
+    func versions(of file: URL) -> [CloudFileVersion] { lock.lock(); defer { lock.unlock() }; return pending }
+    func keep(_ id: String, of file: URL, backup: (URL) throws -> Void) -> CloudFileConflictResolution {
+        lock.lock(); let others = pending.filter { $0.id != id }; let answer = self.answer; lock.unlock()
+        do {
+            for version in others {
+                let url = version.isCurrent ? file : URL(fileURLWithPath: version.id)
+                try backup(url)
+                lock.lock(); backedUp.append(url); lock.unlock()
+            }
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+        lock.lock(); kept.append(id); if answer == .resolved { pending = [] }; lock.unlock()
+        return answer
+    }
+}
+
 /// #957: the check before a start, for the desktop Play and the console mode, over saves in a temporary folder.
 @MainActor final class CloudSaveGateTests: IsolatedDefaultsTestCase {
     private var root: URL!
@@ -383,6 +409,87 @@ private final class FakeFetch: CloudFileFetching, @unchecked Sendable {
         driver.chooseCloudSave(.cloud)   // A on the first button
         XCTAssertEqual(launched.count, 1)
         XCTAssertEqual(launched.first?["DM_SAVE_SYNC_CHOICE"], "cloud:" + other)
+    }
+
+    // ---- iCloud kept more than one copy of the cloud's file ----
+
+    private func waitFor(_ done: () -> Bool) async {
+        for _ in 0..<500 where !done() { try? await Task.sleep(nanoseconds: 5_000_000) }
+    }
+    private func versionsQuestion(_ gate: CloudSaveGate) -> CloudVersionsQuestion? { if case let .versions(q) = gate.step { return q }; return nil }
+    /// The file's own copy and a conflict copy beside it, both this save.
+    private func twoCopies() throws -> [CloudFileVersion] {
+        let copy = root.appendingPathComponent("conflict-copy.dmsync")
+        try FileManager.default.copyItem(at: cloudFile, to: copy)
+        return [CloudFileVersion(id: CloudFileVersion.currentID, isCurrent: true, device: "MacBook Pro", modified: nil, bytes: 120, save: nil),
+                CloudFileVersion(id: copy.path, isCurrent: false, device: "iPhone", modified: nil, bytes: 120, save: nil)]
+    }
+
+    func testAnICloudConflictAsksWhichCopyToKeepBeforeComparing() async throws {
+        try synced(try local("v1")); try cloud(try local("v1"))
+        let versions = try twoCopies()
+        let conflicts = FakeConflicts(versions)
+        let gate = CloudSaveGate(fetcher: FakeFetch(.ready), conflicts: conflicts)
+        var started: [String: String]?
+        gate.begin(LibraryGame(titleID: titleID, name: "Hades"), plan: plan(), proceed: { started = $0 })
+        await waitFor { versionsQuestion(gate) != nil }
+        let q = try XCTUnwrap(versionsQuestion(gate), "the copies are asked about before the saves are compared")
+        XCTAssertEqual(q.versions, versions)
+        XCTAssertEqual(q.backups.path, save.path + "-backups")
+        XCTAssertNil(started, "nothing starts before the player picks a copy")
+        gate.choose(.cloud)
+        XCTAssertEqual(versionsQuestion(gate), q, "the save question's answers do not answer this one")
+        gate.keepVersion("not a version")
+        XCTAssertEqual(versionsQuestion(gate), q, "only a listed copy can be kept")
+
+        gate.keepVersion(versions[1].id)
+        await waitFor { started != nil }
+        XCTAssertEqual(started, [:], "kept, then compared again: the same save starts at once")
+        XCTAssertEqual(conflicts.kept, [versions[1].id])
+        XCTAssertEqual(conflicts.backedUp, [cloudFile], "the copy not kept (the file's own) is backed up first")
+        let backups = try FileManager.default.contentsOfDirectory(atPath: save.path + "-backups")
+        XCTAssertTrue(backups.contains { $0.hasSuffix(" cloud") }, "kept as a cloud backup: \(backups)")
+    }
+
+    func testAKeepThatFailsAsksAgainWithTheReason() async throws {
+        try synced(try local("v1")); try cloud(try local("v1"))
+        let versions = try twoCopies()
+        let gate = CloudSaveGate(fetcher: FakeFetch(.ready), conflicts: FakeConflicts(versions, answer: .failed("The copy could not be kept.")))
+        var started: [String: String]?, ended = false
+        gate.begin(LibraryGame(titleID: titleID, name: "Hades"), plan: plan(), proceed: { started = $0 }, ended: { ended = true })
+        await waitFor { versionsQuestion(gate) != nil }
+        gate.keepVersion(CloudFileVersion.currentID)
+        await waitFor { versionsQuestion(gate)?.failure != nil }
+        let q = try XCTUnwrap(versionsQuestion(gate))
+        XCTAssertEqual(q.failure, "The copy could not be kept.")
+        XCTAssertEqual(q.versions, versions, "the same copies, asked again")
+        XCTAssertNil(started)
+        gate.cancel()
+        XCTAssertNil(gate.step)
+        XCTAssertTrue(ended)
+        XCTAssertNil(started, "Cancel leaves the game unstarted")
+    }
+
+    func testAFileWithoutConflictVersionsIsNotAskedAbout() async throws {
+        try synced(try local("v1")); try cloud(try local("v1"))
+        let conflicts = FakeConflicts([])
+        let started = await run(CloudSaveGate(fetcher: FakeFetch(.ready), conflicts: conflicts))
+        XCTAssertEqual(started, [:])
+        XCTAssertTrue(conflicts.kept.isEmpty)
+    }
+
+    func testTheConsoleAsksWhichCopyToKeepOnASheet() async throws {
+        let driver = MockConsoleDriver(scenario: .full, animated: false)
+        let versions = [CloudFileVersion(id: CloudFileVersion.currentID, isCurrent: true, device: nil, modified: nil, bytes: nil, save: nil),
+                        CloudFileVersion(id: "/copy", isCurrent: false, device: "iPhone", modified: nil, bytes: 10, save: nil)]
+        let question = CloudVersionsQuestion(gameName: "Hades", versions: versions, backups: root)
+        driver.state.startingGameID = driver.state.games.first?.id
+        driver.state.askCloudVersions(question)
+        XCTAssertEqual(driver.state.presentedSheet, .cloudVersions(question))
+        XCTAssertNil(driver.state.startingGameID, "Starting ends while the player picks")
+        XCTAssertEqual(ConsoleSheet.cloudVersions(question).scope, ConsoleCloudVersionsView.scope)
+        XCTAssertEqual(CloudSaveText.versionTitle(versions[0], { L10n.string($0, .en) }), L10n.string("cloudCheck.version.unknownDevice", .en))
+        XCTAssertEqual(CloudSaveText.versionSymbol(versions[1]), "icloud", "no save header: iCloud's symbol")
     }
 
     // ---- visual QA ----

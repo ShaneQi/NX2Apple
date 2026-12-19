@@ -4,9 +4,9 @@ Written by `GalleryCoverageTests` from `GalleryCoverage.swift`: every View type 
 popover and alert, every notice and every case of the state enums the views switch on, with the gallery's scenes
 (`GalleryScene.id`) that show it, or the reason none can. After a change:
 `NX_WRITE_COVERAGE=1 swift test --package-path frontend --filter GalleryCoverageTests`. The gallery has
-350 scenes.
+352 scenes.
 
-## Views: 245 of 255 in a scene
+## Views: 246 of 256 in a scene
 
 | View | Scenes |
 |---|---|
@@ -75,6 +75,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `ConsoleClock` | `consoleHome` |
 | `ConsoleCloudSaveView` | `console-cloudSaveQuestion` |
 | `ConsoleCloudSavesPage` | `console-cloudSaves` |
+| `ConsoleCloudVersionsView` | `console-cloudVersions` |
 | `ConsoleConnectionPrompt` | `desktop-consolePrompt` |
 | `ConsoleControllerButton` | `consoleHome` |
 | `ConsoleControllerList` | `consoleControllers` |
@@ -330,7 +331,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `hero.switch2` | `librarySwitch2` |
 | `library.skippedBanner` | `libraryNoticeWarning` |
 
-## States: 285 of 285 in a scene
+## States: 287 of 287 in a scene
 
 | State | Scenes |
 |---|---|
@@ -480,6 +481,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `NxkitFeedbackPrompt.Moment.failed` | `nxkitFailed` |
 | `NxkitFeedbackPrompt.Moment.firstLaunch` | `nxkitLibrary` |
 | `CloudSaveStep.fetching` | `cloudFetching`, `cloudFetchingLong` |
+| `CloudSaveStep.versions` | `cloudVersions` |
 | `CloudSaveStep.asking` | `cloudChoose`, `cloudUnreadable` |
 | `SavesModel.DeviceState.noDevices` | `desktop-savesNoDevices` |
 | `SavesModel.DeviceState.notConnected` | `desktop-savesNotConnected` |
@@ -557,6 +559,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `ConsoleSheet.confirmUpdate` | `console-confirmUpdate` |
 | `ConsoleSheet.cloudSave` | `console-cloudSaveQuestion`, `console-cloudSaveUnreadable` |
 | `ConsoleSheet.mngMigration` | `console-mngMigration` |
+| `ConsoleSheet.cloudVersions` | `console-cloudVersions` |
 | `ConsoleSheet.gamePage` | `consoleGamePage` |
 | `ConsoleSheet.allGames` | `consoleAllGames` |
 | `ConsoleSheet.search` | `consoleSearch` |

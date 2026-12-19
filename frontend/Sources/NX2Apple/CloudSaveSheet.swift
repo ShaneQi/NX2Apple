@@ -33,6 +33,28 @@ enum CloudSaveText {
     static func localDetail(_ q: CloudSaveQuestion, _ t: (String) -> String, lang: String) -> String {
         String(format: t("cloudCheck.useLocal.detail"), time(q.local.saved, lang: lang, unknown: t("cloudCheck.unknownTime")))
     }
+
+    /// A version iCloud kept: the device that wrote it, as iCloud names it.
+    static func versionTitle(_ version: CloudFileVersion, _ t: (String) -> String) -> String {
+        version.device ?? t("cloudCheck.version.unknownDevice")
+    }
+
+    /// When its save was made (the save's own time, else the file's) and its size, and whether the file shows it now.
+    static func versionDetail(_ version: CloudFileVersion, _ t: (String) -> String, lang: String) -> String {
+        let when = time(version.save?.saved ?? version.modified, lang: lang, unknown: t("cloudCheck.unknownTime"))
+        let size = version.bytes.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? t("cloudCheck.version.unknownSize")
+        return String(format: t(version.isCurrent ? "cloudCheck.version.detailCurrent" : "cloudCheck.version.detail"), when, size)
+    }
+
+    /// The symbol of the device model the save names (an iPhone, an iPad, a Mac), iCloud's when it names none.
+    static func versionSymbol(_ version: CloudFileVersion) -> String {
+        switch device(version.save?.device) {
+        case "iPhone": return "iphone"
+        case "iPad": return "ipad"
+        case "Mac": return "desktopcomputer"
+        default: return "icloud"
+        }
+    }
 }
 
 /// The desktop's check before a start: the wait for the cloud's save with Cancel, and the question when the two saves differ or
@@ -43,16 +65,19 @@ struct CloudSaveSheet: View {
     @EnvironmentObject var loc: Localizer
     @EnvironmentObject private var focus: PadFocus
     @State private var picked: CloudSaveCheck.Choice?   // no row is preselected: the other save is backed up, so the player has to say which one
+    @State private var pickedVersion: String?   // the same for the versions iCloud kept
 
-    init(gate: CloudSaveGate, picked: CloudSaveCheck.Choice? = nil) {
+    init(gate: CloudSaveGate, picked: CloudSaveCheck.Choice? = nil, pickedVersion: String? = nil) {
         self.gate = gate
         _picked = State(initialValue: picked)   // visual QA: a row already chosen
+        _pickedVersion = State(initialValue: pickedVersion)
     }
 
     var body: some View {
         Group {
             switch gate.step {
             case let .fetching(name, long): fetching(name, long: long)
+            case let .versions(q): versions(q)
             case let .asking(q): asking(q)
             case nil: EmptyView()
             }
@@ -121,6 +146,33 @@ struct CloudSaveSheet: View {
         }
     }
 
+    /// iCloud kept more than one copy of the cloud's file: one row per copy, none preselected, and Keep selected copy.
+    private func versions(_ q: CloudVersionsQuestion) -> some View {
+        DSSheet(title: loc.t("cloudCheck.versions.title"), message: String(format: loc.t("cloudCheck.versions.note"), q.gameName)) {
+            if let failure = q.failure { DSInlineWarning(failure) }
+            DSSection("") {
+                ForEach(Array(q.versions.enumerated()), id: \.element.id) { index, version in
+                    if index > 0 { DSRowDivider() }
+                    selectableRow(CloudSaveText.versionTitle(version, loc.t), detail: CloudSaveText.versionDetail(version, loc.t, lang: loc.lang.code),
+                                  symbol: CloudSaveText.versionSymbol(version), id: "cloudsave.version.\(index)",
+                                  selected: pickedVersion == version.id) { pickedVersion = version.id }
+                }
+            }
+            Text(loc.t("cloudCheck.versions.kept")).font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary).fixedSize(horizontal: false, vertical: true)
+        } buttons: {
+            cancel
+            DSSheetPrimaryButton(loc.t("cloudCheck.versions.keep"), takesReturn: false) { keepPicked(q) }   // never the default: the other copies become backups
+                .disabled(!q.versions.contains(where: { $0.id == pickedVersion }))
+                .padTarget("cloudsave.keep", scope: "cloudsave", focusColor: DS.Color.accentOn,
+                           enabled: q.versions.contains(where: { $0.id == pickedVersion })) { keepPicked(q) }
+        }
+    }
+
+    private func keepPicked(_ q: CloudVersionsQuestion) {
+        guard let pickedVersion, q.versions.contains(where: { $0.id == pickedVersion }) else { return }
+        gate.keepVersion(pickedVersion)
+    }
+
     private var cancel: some View {
         Button(loc.t("cloudCheck.cancel")) { gate.cancel() }.buttonStyle(DSSecondaryButtonStyle()).keyboardShortcut(.cancelAction)
             .padTarget("cloudsave.cancel", scope: "cloudsave") { gate.cancel() }
@@ -128,13 +180,16 @@ struct CloudSaveSheet: View {
 
     /// A selectable row of the list: the whole row is the target, the chosen one gets the accent check (selection).
     private func option(_ key: String, detail: String, symbol: String, id: String, value: CloudSaveCheck.Choice) -> some View {
-        let selected = picked == value
-        let action = { picked = value }
-        return Button(action: action) {
+        selectableRow(loc.t(key), detail: detail, symbol: symbol, id: id, selected: picked == value) { picked = value }
+    }
+
+    private func selectableRow(_ title: String, detail: String, symbol: String, id: String, selected: Bool,
+                               action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack(spacing: DS.Space.s) {
                 Image(systemName: symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(DS.Color.symbolDefault).frame(width: DS.Control.leadingSlot)
                 VStack(alignment: .leading, spacing: DS.Space.xxs) {
-                    Text(loc.t(key)).font(DS.Font.bodyStrong).foregroundStyle(DS.Color.textPrimary)
+                    Text(title).font(DS.Font.bodyStrong).foregroundStyle(DS.Color.textPrimary)
                     Text(detail).font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: DS.Space.xs)

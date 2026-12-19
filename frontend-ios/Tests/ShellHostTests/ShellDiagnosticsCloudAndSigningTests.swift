@@ -714,6 +714,114 @@ private final class JoinGate: @unchecked Sendable {
         #expect(launcher.launched.count == 2)
         #expect(launcher.launched.last?.environment["DM_SAVE_SYNC_CHOICE"] == "offline")
     }
+
+    @Test func iCloudConflictVersionsAskWhichCopyToKeepAndBackUpTheOthers() async throws {
+        let box = try Sandbox()
+        let appFolder = try box.giveAppData(Fixtures.orbit)
+        let cloudRoot = box.root.appendingPathComponent("iCloudSaves", isDirectory: true)
+        let cloudGameDir = cloudRoot.appendingPathComponent(Fixtures.orbit, isDirectory: true)
+        try FileManager.default.createDirectory(at: cloudGameDir, withIntermediateDirectories: true)
+        let cloudFile = cloudGameDir.appendingPathComponent("save.dmsync")
+
+        // The file shows the Mac's copy, iCloud kept the iPhone's as a conflict version. No local save yet.
+        let macCopy = DMSyncTestWriter.pack(entries: [.init(kind: 2, path: "save/slot1.sav", body: Data("mac-copy".utf8))],
+                                            titleID: Fixtures.orbit, device: "MacStudio")
+        let phoneCopy = DMSyncTestWriter.pack(entries: [.init(kind: 2, path: "save/slot1.sav", body: Data("phone-copy".utf8))],
+                                              titleID: Fixtures.orbit, device: "iPhone17,1")
+        try macCopy.data.write(to: cloudFile)
+        let conflictFile = box.root.appendingPathComponent("conflict-version.dmsync")
+        try phoneCopy.data.write(to: conflictFile)
+        let conflicts = FakeICloudConflicts([
+            CloudFileVersion(id: CloudFileVersion.currentID, isCurrent: true, device: "Mac Studio", modified: nil, bytes: 200, save: nil),
+            CloudFileVersion(id: conflictFile.path, isCurrent: false, device: "iPhone", modified: nil, bytes: 210,
+                             save: CloudSaveSyncCheck.readArchive(at: conflictFile, into: nil))
+        ])
+
+        var config = box.config()
+        config.cloudConflicts = conflicts
+        let launcher = RecordingLauncher()
+        let model = ShellHostModel(config: config, launcher: launcher, picker: FakePicker(url: cloudRoot), shellSettings: freshShellSettings())
+        await model.pickCloudSavesNow(Fixtures.orbit)
+
+        // 1. Launching pauses on the copies before any comparison: nothing launches, nothing is replaced.
+        await model.playNow(Fixtures.orbit)
+        let prompt = try #require(model.cloudConflict)
+        #expect(launcher.launched.isEmpty)
+        #expect(prompt.versions.map(\.id) == [CloudFileVersion.currentID, conflictFile.path])
+        #expect(prompt.versions.first?.isCurrent == true && prompt.versions.first?.device == "Mac Studio")
+        #expect(prompt.versions.last?.symbol == "iphone" && prompt.versions.last?.size.isEmpty == false)
+
+        // 2. Cancelling keeps every copy.
+        await model.resolveCloudConflictNow(.cancel)
+        #expect(model.cloudConflict == nil && launcher.launched.isEmpty && conflicts.kept.isEmpty)
+
+        // 3. Keeping the iPhone's copy backs up the Mac's as a cloud backup, then the check runs on the kept copy and launches.
+        await model.playNow(Fixtures.orbit)
+        #expect(model.cloudConflict?.versions.count == 2)
+        await model.resolveCloudConflictNow(.keepVersion(conflictFile.path))
+        #expect(conflicts.kept == [conflictFile.path])
+        #expect(model.cloudConflict == nil)
+        #expect(launcher.launched.count == 1)
+        #expect(launcher.launched.last?.environment["DM_SAVE_SYNC_CHOICE"] == "ask")
+        let backups = CloudSaveSyncCheck.listBackups(in: appFolder)
+        let backup = try #require(backups.first)
+        #expect(backups.count == 1 && backup.name.hasSuffix(" cloud"))
+        #expect(try String(contentsOf: backup.url.appendingPathComponent("save/slot1.sav"), encoding: .utf8) == "mac-copy")
+    }
+
+    @Test func aCopyThatCannotBeKeptEndsTheLaunchWithItsReason() async throws {
+        let box = try Sandbox()
+        _ = try box.giveAppData(Fixtures.orbit)
+        let cloudRoot = box.root.appendingPathComponent("iCloudSaves", isDirectory: true)
+        let cloudGameDir = cloudRoot.appendingPathComponent(Fixtures.orbit, isDirectory: true)
+        try FileManager.default.createDirectory(at: cloudGameDir, withIntermediateDirectories: true)
+        let packed = DMSyncTestWriter.pack(entries: [.init(kind: 2, path: "save/slot1.sav", body: Data("one".utf8))], titleID: Fixtures.orbit)
+        try packed.data.write(to: cloudGameDir.appendingPathComponent("save.dmsync"))
+        let conflicts = FakeICloudConflicts([
+            CloudFileVersion(id: CloudFileVersion.currentID, isCurrent: true, device: nil, modified: nil, bytes: nil, save: nil),
+            CloudFileVersion(id: box.root.appendingPathComponent("gone.dmsync").path, isCurrent: false, device: nil, modified: nil, bytes: nil, save: nil)
+        ], failure: "The copy could not be kept.")
+
+        var config = box.config()
+        config.cloudConflicts = conflicts
+        let launcher = RecordingLauncher()
+        let model = ShellHostModel(config: config, launcher: launcher, picker: FakePicker(url: cloudRoot), shellSettings: freshShellSettings())
+        await model.pickCloudSavesNow(Fixtures.orbit)
+        await model.playNow(Fixtures.orbit)
+        #expect(model.cloudConflict?.versions.first?.device.isEmpty == true)
+        await model.resolveCloudConflictNow(.keepVersion(CloudFileVersion.currentID))
+        #expect(launcher.launched.isEmpty)
+        #expect(model.cloudConflict == nil)
+        #expect(model.notice == "The copy could not be kept.")
+    }
+}
+
+/// iCloud's conflict versions as a test decides them. A keep backs up each copy not kept (the current one as the file, a conflict
+/// one as the path in its id), writes the kept copy over the file, and leaves no conflict, unless `failure` says it fails.
+private final class FakeICloudConflicts: CloudFileConflictChecking, @unchecked Sendable {
+    private let lock = NSLock()
+    private var pending: [CloudFileVersion]
+    private let failure: String?
+    private var keptIDs: [String] = []
+    var kept: [String] { lock.withLock { keptIDs } }
+
+    init(_ versions: [CloudFileVersion], failure: String? = nil) { pending = versions; self.failure = failure }
+
+    func versions(of file: URL) -> [CloudFileVersion] { lock.withLock { pending } }
+
+    func keep(_ id: String, of file: URL, backup: (URL) throws -> Void) -> CloudFileConflictResolution {
+        if let failure { return .failed(failure) }
+        let all = lock.withLock { pending }
+        guard let chosen = all.first(where: { $0.id == id }) else { return .changed }
+        do {
+            for version in all where version.id != id { try backup(version.isCurrent ? file : URL(fileURLWithPath: version.id)) }
+            if !chosen.isCurrent { try Data(contentsOf: URL(fileURLWithPath: chosen.id)).write(to: file) }
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+        lock.withLock { keptIDs.append(id); pending = [] }
+        return .resolved
+    }
 }
 
 // MARK: - 5 & 6. `DM_PAD_MERGE` toggle and 7-day signing `<= 48h` banner (UX 3.3.2)

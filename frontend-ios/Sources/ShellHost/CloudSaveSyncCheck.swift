@@ -17,7 +17,7 @@ public enum CloudSaveSyncCheck {
     private static let magic = Array("DMSYNC1\n".utf8)
     private static let endMarker = Array("DMSYNCE\n".utf8)
     private static let guestAttr = "org.d2rmobile.guest-name"
-    private static let saveFolders = ["save", "save_device"]
+    static let saveFolders = ["save", "save_device"]
 
     /// Metadata of one save snapshot (`hash == nil` means empty / no save files).
     public struct Save: Equatable, Sendable {
@@ -747,9 +747,9 @@ public enum CloudSaveSyncCheck {
         }
     }
 
-    private static func makeBackupDirectory(in appFolder: URL, slot: Int = 1, side: String, now: Date,
-                                            protectedNames: Set<String> = [],
-                                            fileManager fm: FileManager) throws -> URL {
+    static func makeBackupDirectory(in appFolder: URL, slot: Int = 1, side: String, now: Date,
+                                    protectedNames: Set<String> = [],
+                                    fileManager fm: FileManager) throws -> URL {
         let root = backupsRoot(in: appFolder, slot: slot)
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
         let stamp = backupTimestamp(now)

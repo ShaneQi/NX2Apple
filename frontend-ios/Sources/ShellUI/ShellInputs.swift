@@ -63,6 +63,8 @@ public enum CloudSaveDecision: Equatable, Sendable {
     case useCloud
     case useDevice
     case playOffline
+    /// iCloud Drive kept more than one copy of the cloud save: keep this one (a `CloudSaveVersionOption.id`).
+    case keepVersion(String)
     case cancel
 }
 
@@ -146,9 +148,13 @@ public struct CloudSavePrompt: Identifiable, Equatable, Sendable {
     public var cloudDevice: String
     public var cloudSaved: String
     public var localSaved: String
+    /// Not empty when iCloud Drive holds the cloud save in conflict: the copies it kept, the one the file shows now first. The
+    /// player keeps one before the saves are compared.
+    public var versions: [CloudSaveVersionOption]
 
     public init(id: String = UUID().uuidString, gameID: String, gameTitle: String, isUnreadable: Bool = false,
-                reason: String = "", cloudDevice: String = "", cloudSaved: String = "", localSaved: String = "") {
+                reason: String = "", cloudDevice: String = "", cloudSaved: String = "", localSaved: String = "",
+                versions: [CloudSaveVersionOption] = []) {
         self.id = id
         self.gameID = gameID
         self.gameTitle = gameTitle
@@ -157,6 +163,31 @@ public struct CloudSavePrompt: Identifiable, Equatable, Sendable {
         self.cloudDevice = cloudDevice
         self.cloudSaved = cloudSaved
         self.localSaved = localSaved
+        self.versions = versions
+    }
+}
+
+/// One copy of the cloud save that iCloud Drive kept in a conflict, as `CloudSaveConflictView` lists it. The texts are formatted
+/// already, empty when unknown.
+public struct CloudSaveVersionOption: Identifiable, Equatable, Sendable {
+    public var id: String
+    /// The device that wrote it, as iCloud names it.
+    public var device: String
+    /// When its save was made.
+    public var saved: String
+    public var size: String
+    /// The copy the cloud file shows now.
+    public var isCurrent: Bool
+    /// An SF Symbol for the device model the save names.
+    public var symbol: String
+
+    public init(id: String, device: String = "", saved: String = "", size: String = "", isCurrent: Bool = false, symbol: String = "icloud") {
+        self.id = id
+        self.device = device
+        self.saved = saved
+        self.size = size
+        self.isCurrent = isCurrent
+        self.symbol = symbol
     }
 }
 

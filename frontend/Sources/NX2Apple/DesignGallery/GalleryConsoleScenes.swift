@@ -19,7 +19,7 @@ enum GalleryConsoleScene: String, CaseIterable {
     // the button mapping
     case mappingStandard, mappingByLabel, mappingAuto, mappingCustom, mappingButton, mappingGame, confirmMapping
     // a game's options and pages over them
-    case gamePad, advanced, confirmReset, manage, cloudSaveQuestion, cloudSaveUnreadable, mngMigration
+    case gamePad, advanced, confirmReset, manage, cloudSaveQuestion, cloudSaveUnreadable, cloudVersions, mngMigration
     // All games and the search
     case allReady, allNotBuilt, allNeedsData, allByName, searchNoResults
     // the builds
@@ -69,6 +69,7 @@ enum GalleryConsoleScene: String, CaseIterable {
         case .manage: return "Manage a game"
         case .cloudSaveQuestion: return "Cloud save: both changed"
         case .cloudSaveUnreadable: return "Cloud save: cannot be read"
+        case .cloudVersions: return "Cloud save: iCloud kept two copies"
         case .mngMigration: return "MNG shared save: migration"
         case .allReady: return "All games: Ready on Mac"
         case .allNotBuilt: return "All games: Not built"
@@ -166,6 +167,8 @@ extension GalleryFixtures {
                 : CloudSaveQuestion(gameName: name, outcome: .unreadable, local: .init(hash: "a", saved: now), cloud: nil,
                                     reason: "The Internet connection appears to be offline.", backups: backups)
             driver.state.askCloudSave(question)
+        case .cloudVersions:
+            driver.state.askCloudVersions(CloudVersionsQuestion(gameName: name, versions: GalleryFixtures.cloudVersions(now: now), backups: directory))
         case .mngMigration:
             let mngSource = directory.appendingPathComponent("MacNativeGames/TOTK/profile/save/53574e415449564578626c0000000001")
             let nxTarget = directory.appendingPathComponent("Saves/0100F2C0115B6000")

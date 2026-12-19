@@ -56,6 +56,7 @@ extension LiveConsoleDriver {
     private func show(_ step: CloudSaveStep?) {
         switch step {
         case let .fetching(_, long): if state.startingGameID != nil { state.starting = .cloudSave(long: long) }
+        case let .versions(question): state.askCloudVersions(question)
         case let .asking(question): state.askCloudSave(question)
         case nil: break
         }
@@ -66,6 +67,13 @@ extension LiveConsoleDriver {
         guard cloudGate.isActive, let id = cloudGameID else { return }
         if case .asking = cloudGate.step { state.play(id) }
         cloudGate.choose(choice)
+    }
+
+    /// Starting comes back for the game while the copy is kept, then the check runs again (CloudSaveGate.keepVersion).
+    func keepCloudVersion(_ versionID: String) {
+        guard case .versions = cloudGate.step, let id = cloudGameID else { return }
+        state.play(id)
+        cloudGate.keepVersion(versionID)
     }
 
     func retryCloudSave() {

@@ -55,6 +55,8 @@ public struct ShellHostConfig: Sendable {
     /// Split-part byte size used by startup `DataParts.joinAll` (defaults to 512 MiB).
     public var joinPartSize: Int64
     var onJoinProgress: (@Sendable (DataParts.Progress) -> Void)?
+    /// iCloud Drive's conflict versions of a cloud save (NSFileVersion). Tests put in a stand-in.
+    var cloudConflicts: any CloudFileConflictChecking = ICloudFileConflicts()
     var directoryWatchDebounceInterval: TimeInterval = 0.6
     var directoryWatchPartStableWindow: TimeInterval = 1.0
 
@@ -2035,31 +2037,54 @@ public struct ShellHostConfig: Sendable {
         }
 
         if let cloudFolder = cloud {
-            let report = await Task.detached(priority: .userInitiated) {
-                CloudSaveSyncCheck.inspect(cloudFolder: cloudFolder, titleID: id, appFolder: gameAppFolder, slot: effectivePlayerSlot)
-            }.value
-            guard cloudCheckGeneration == checkGeneration, self.entry(id)?.manifest == manifest else { return .failed(nil) }
-            if report.outcome.requiresPrompt {
-                let rawDevice = (report.cloud?.device ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                let shownDevice = (rawDevice.isEmpty || rawDevice == "unknown") ? hostText("Another device") : rawDevice
-                pendingCloudLaunch = PendingCloudLaunch(generation: checkGeneration, game: game, report: report, playerSlot: effectivePlayerSlot)
-                cloudConflict = CloudSavePrompt(
-                    gameID: id,
-                    gameTitle: entry.title,
-                    isUnreadable: report.outcome == .unreadable,
-                    reason: report.reason ?? "",
-                    cloudDevice: shownDevice,
-                    cloudSaved: Self.formatSaveDate(report.cloud?.saved),
-                    localSaved: Self.formatSaveDate(report.local.saved)
-                )
-                return .promptedCloudConflict
-            }
-            for (k, v) in CloudSaveSyncCheck.nonInteractiveEnvironment() {
-                game.environment[k] = v
-            }
+            return await checkCloudThenLaunch(game, cloudFolder: cloudFolder, slot: effectivePlayerSlot, generation: checkGeneration,
+                                              suppressErrorNotice: suppressErrorNotice)
         }
+        return await launchChecked(game, generation: checkGeneration, suppressErrorNotice: suppressErrorNotice)
+    }
 
-        switch await finishLaunch(game, expectedGeneration: checkGeneration, suppressNotice: suppressErrorNotice) {
+    /// The cloud save checked before a launch: a file iCloud Drive holds in conflict asks which copy to keep first (the report read
+    /// whichever copy the file shows now), then the three-way comparison asks when both saves changed or the cloud's is unreadable.
+    /// Otherwise the game launches.
+    private func checkCloudThenLaunch(_ checkedGame: LaunchableGame, cloudFolder: URL, slot: Int, generation: UInt64,
+                                      suppressErrorNotice: Bool) async -> LaunchOutcome {
+        var game = checkedGame
+        let id = game.titleID, manifest = game.manifest, gameAppFolder = game.appFolder
+        let report = await Task.detached(priority: .userInitiated) {
+            CloudSaveSyncCheck.inspect(cloudFolder: cloudFolder, titleID: id, appFolder: gameAppFolder, slot: slot)
+        }.value
+        guard cloudCheckGeneration == generation, self.entry(id)?.manifest == manifest else { return .failed(nil) }
+        let conflicts = config.cloudConflicts, cloudFile = report.cloudFileURL
+        let versions = await Task.detached(priority: .userInitiated) { conflicts.versions(of: cloudFile) }.value
+        guard cloudCheckGeneration == generation, self.entry(id)?.manifest == manifest else { return .failed(nil) }
+        if versions.count > 1 {
+            pendingCloudLaunch = PendingCloudLaunch(generation: generation, game: game, report: report, playerSlot: slot)
+            cloudConflict = CloudSavePrompt(gameID: id, gameTitle: game.name, versions: versions.map(Self.versionOption))
+            return .promptedCloudConflict
+        }
+        if report.outcome.requiresPrompt {
+            let rawDevice = (report.cloud?.device ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let shownDevice = (rawDevice.isEmpty || rawDevice == "unknown") ? hostText("Another device") : rawDevice
+            pendingCloudLaunch = PendingCloudLaunch(generation: generation, game: game, report: report, playerSlot: slot)
+            cloudConflict = CloudSavePrompt(
+                gameID: id,
+                gameTitle: game.name,
+                isUnreadable: report.outcome == .unreadable,
+                reason: report.reason ?? "",
+                cloudDevice: shownDevice,
+                cloudSaved: Self.formatSaveDate(report.cloud?.saved),
+                localSaved: Self.formatSaveDate(report.local.saved)
+            )
+            return .promptedCloudConflict
+        }
+        for (k, v) in CloudSaveSyncCheck.nonInteractiveEnvironment() {
+            game.environment[k] = v
+        }
+        return await launchChecked(game, generation: generation, suppressErrorNotice: suppressErrorNotice)
+    }
+
+    private func launchChecked(_ game: LaunchableGame, generation: UInt64, suppressErrorNotice: Bool) async -> LaunchOutcome {
+        switch await finishLaunch(game, expectedGeneration: generation, suppressNotice: suppressErrorNotice) {
         case .launched:
             return .launched
         case .cancelled:
@@ -2067,6 +2092,78 @@ public struct ShellHostConfig: Sendable {
         case .failed(let failure):
             return .failed(failure)
         }
+    }
+
+    /// A copy iCloud kept, as the conflict card lists it.
+    private static func versionOption(_ version: CloudFileVersion) -> CloudSaveVersionOption {
+        let model = version.save?.device ?? ""
+        let symbol = model.hasPrefix("iPhone") ? "iphone" : model.hasPrefix("iPad") ? "ipad" : model.contains("Mac") ? "desktopcomputer" : "icloud"
+        return CloudSaveVersionOption(id: version.id, device: version.device ?? "", saved: formatSaveDate(version.save?.saved ?? version.modified),
+                                      size: version.bytes.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "",
+                                      isCurrent: version.isCurrent, symbol: symbol)
+    }
+
+    /// The copy the player keeps of the ones iCloud kept: the others go to `save-backups/` as "cloud" backups, the kept one becomes
+    /// the cloud file, and the check runs again on it (it may still ask which save to use). A failure ends the launch with its reason.
+    private func keepCloudVersionNow(_ versionID: String) async {
+        guard !launchingGame, let pending = pendingCloudLaunch, let prompt = cloudConflict,
+              prompt.versions.contains(where: { $0.id == versionID }), let cloudFolder = pending.game.cloudSavesURL else { return }
+        pendingCloudLaunch = nil
+        cloudConflict = nil
+        launchingGame = true
+        defer { launchingGame = false }
+
+        let conflicts = config.cloudConflicts
+        let file = pending.report.cloudFileURL
+        let folder = pending.game.appFolder
+        let slot = pending.playerSlot
+        let now = config.now()
+        let result = await Task.detached(priority: .userInitiated) {
+            conflicts.keep(versionID, of: file) { version in
+                try CloudSaveSyncCheck.backupCloudVersion(at: version, in: folder, slot: slot, now: now)
+            }
+        }.value
+        guard cloudCheckGeneration == pending.generation,
+              entry(pending.game.titleID)?.manifest == pending.game.manifest else {
+            return
+        }
+        if case .failed(let reason) = result {
+            failCloudCheck(reason)
+            return
+        }
+        startBackupScan()
+        let errorURL = pendingDeepLinkErrorURL
+        let outcome = await checkCloudThenLaunch(pending.game, cloudFolder: cloudFolder, slot: slot, generation: pending.generation,
+                                                 suppressErrorNotice: deepLinkCloudPending && errorURL != nil)
+        switch outcome {
+        case .promptedCloudConflict:
+            break   // asked again: the three-way question, or a new conflict
+        case .launched:
+            deepLinkCloudPending = false
+        case .failed(let failure):
+            guard deepLinkCloudPending else { return }   // finishLaunch has shown it
+            pendingDeepLinkSuccessURL = nil
+            pendingDeepLinkErrorURL = nil
+            deepLinkCloudPending = false
+            if let errorURL, let failure {
+                config.openURL(DeepLinkRouter.errorCallbackURL(base: errorURL, message: failure))
+            }
+        }
+    }
+
+    /// Ends a pending cloud check with `message`: the deep link's error callback, or a notice.
+    private func failCloudCheck(_ message: String) {
+        if deepLinkCloudPending {
+            let errorURL = pendingDeepLinkErrorURL
+            pendingDeepLinkSuccessURL = nil
+            pendingDeepLinkErrorURL = nil
+            deepLinkCloudPending = false
+            if let errorURL {
+                config.openURL(DeepLinkRouter.errorCallbackURL(base: errorURL, message: message))
+                return
+            }
+        }
+        notice = message
     }
 
     public func resolveCloudConflict(_ decision: CloudSaveDecision) {
@@ -2101,6 +2198,10 @@ public struct ShellHostConfig: Sendable {
     func resolveCloudConflictNow(_ decision: CloudSaveDecision) async {
         if decision == .cancel {
             cancelCloudConflict()
+            return
+        }
+        if case .keepVersion(let versionID) = decision {
+            await keepCloudVersionNow(versionID)
             return
         }
         guard !launchingGame, let pending = pendingCloudLaunch else { return }

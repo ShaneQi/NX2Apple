@@ -12,7 +12,7 @@ enum GallerySheet: String, CaseIterable {
     case removeGame
     case controllersSheet
     case controlsSheet, controlsDiscard
-    case cloudFetching, cloudFetchingLong, cloudChoose, cloudChosen, cloudUnreadable, cloudSyncConflict
+    case cloudFetching, cloudFetchingLong, cloudChoose, cloudChosen, cloudUnreadable, cloudVersions, cloudSyncConflict
     case freeSpace, freeSpaceMeasuring, freeSpaceConfirm, buildFilesRemove
     case confirmUninstall, confirmEngineChannel, confirmStaleFrameworks, confirmBuildAnyway, confirmRemovePlayer
     case confirmCancelQueue, confirmCancelDraft, confirmTestedValues
@@ -41,6 +41,7 @@ enum GallerySheet: String, CaseIterable {
         case .cloudChoose: return "Cloud save: choose"
         case .cloudChosen: return "Cloud save: one chosen"
         case .cloudUnreadable: return "Cloud save: unreadable"
+        case .cloudVersions: return "Cloud save: iCloud kept two copies"
         case .cloudSyncConflict: return "Cloud sync: conflict"
         case .freeSpace: return "Free space"
         case .freeSpaceMeasuring: return "Free space: measuring"
@@ -179,6 +180,9 @@ extension GalleryFixtures {
             return AnyView(CloudSaveSheet(gate: cloudGate(.asking(differ), titleID: game.titleID), picked: sheet == .cloudChosen ? .cloud : nil))
         case .cloudUnreadable:
             return AnyView(CloudSaveSheet(gate: cloudGate(.asking(unreadable), titleID: game.titleID)))
+        case .cloudVersions:
+            let question = CloudVersionsQuestion(gameName: name, versions: GalleryFixtures.cloudVersions(now: now), backups: directory)
+            return AnyView(CloudSaveSheet(gate: cloudGate(.versions(question), titleID: game.titleID), pickedVersion: CloudFileVersion.currentID))
         case .cloudSyncConflict:
             let plan = CloudSaveNow.SyncPlan(
                 titleID: game.titleID,
@@ -626,5 +630,15 @@ extension GalleryFixtures {
         return SeedCompressionSheet(store: stores.seedCompression) { tid in
             library.games.first { $0.titleID.uppercased() == tid }?.displayName(activeLang)
         }
+    }
+}
+
+extension GalleryFixtures {
+    /// Two copies iCloud kept of a cloud save: the file's own (from this Mac, earlier) and one an iPhone wrote before it synced.
+    static func cloudVersions(now: Date) -> [CloudFileVersion] {
+        [CloudFileVersion(id: CloudFileVersion.currentID, isCurrent: true, device: "MacBook Pro", modified: now.addingTimeInterval(-3 * 3600),
+                          bytes: 1_843_200, save: .init(hash: "a", saved: now.addingTimeInterval(-3 * 3600), device: "Mac16,1")),
+         CloudFileVersion(id: "/conflict/1", isCurrent: false, device: "iPhone", modified: now.addingTimeInterval(-40 * 60),
+                          bytes: 1_851_392, save: .init(hash: "b", saved: now.addingTimeInterval(-40 * 60), device: "iPhone17,1"))]
     }
 }
